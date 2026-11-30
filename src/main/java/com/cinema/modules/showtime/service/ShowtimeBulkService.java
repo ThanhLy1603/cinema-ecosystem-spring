@@ -5,8 +5,10 @@ import com.cinema.common.util.BusinessZone;
 import com.cinema.modules.auth.service.interfaces.IBranchAccessService;
 import com.cinema.modules.cinema.dto.response.HallInfoResponse;
 import com.cinema.modules.cinema.service.interfaces.ICinemaQueryService;
+import com.cinema.modules.showtime.dto.request.ShowtimeBulkCreateRequest;
 import com.cinema.modules.showtime.dto.request.ShowtimeDayCopyRequest;
 import com.cinema.modules.showtime.dto.request.ShowtimeDuplicateRequest;
+import com.cinema.modules.showtime.dto.request.ShowtimeRequest;
 import com.cinema.modules.showtime.dto.response.BulkShowtimeItemResponse;
 import com.cinema.modules.showtime.dto.response.BulkShowtimeResponse;
 import com.cinema.modules.showtime.dto.response.ShowtimeConflictResponse;
@@ -36,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 @Service
 public class ShowtimeBulkService implements IShowtimeBulkService {
@@ -64,6 +67,24 @@ public class ShowtimeBulkService implements IShowtimeBulkService {
         this.cinemaQueryService = cinemaQueryService;
         this.branchAccessService = branchAccessService;
         this.clock = clock;
+    }
+
+    @Override
+    public BulkShowtimeResponse createShowtimes(Long actorUserId, ShowtimeBulkCreateRequest showtimeBulkCreateRequest) {
+        List<ShowtimeRequest> showtimeRequests = showtimeBulkCreateRequest.items();
+        assertWithinLimit(showtimeRequests.size());
+        Set<Long> hallIds = showtimeRequests.stream()
+                .map(ShowtimeRequest::hallId)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<Long, HallInfoResponse> hallInfoResponses = loadAccessibleHalls(actorUserId, hallIds, hallIds);
+        List<BulkShowtimeCandidate> bulkShowtimeCandidates = showtimeRequests.stream()
+                .map(showtimeRequest -> new BulkShowtimeCandidate(
+                        showtimeRequest.movieId(),
+                        showtimeRequest.hallId(),
+                        showtimeRequest.startTime(),
+                        showtimeRequest.basePrice()))
+                .toList();
+        return execute(actorUserId, bulkShowtimeCandidates, hallInfoResponses, showtimeBulkCreateRequest.dryRun());
     }
 
     @Override

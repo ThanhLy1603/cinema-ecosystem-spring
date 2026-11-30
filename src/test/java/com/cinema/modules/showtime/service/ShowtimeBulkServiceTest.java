@@ -7,8 +7,10 @@ import com.cinema.modules.cinema.dto.response.HallInfoResponse;
 import com.cinema.modules.cinema.enums.HallStatus;
 import com.cinema.modules.cinema.enums.ScreenType;
 import com.cinema.modules.cinema.service.interfaces.ICinemaQueryService;
+import com.cinema.modules.showtime.dto.request.ShowtimeBulkCreateRequest;
 import com.cinema.modules.showtime.dto.request.ShowtimeDayCopyRequest;
 import com.cinema.modules.showtime.dto.request.ShowtimeDuplicateRequest;
+import com.cinema.modules.showtime.dto.request.ShowtimeRequest;
 import com.cinema.modules.showtime.dto.response.BulkShowtimeItemResponse;
 import com.cinema.modules.showtime.dto.response.BulkShowtimeResponse;
 import com.cinema.modules.showtime.dto.response.ShowtimeConflictResponse;
@@ -51,6 +53,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -422,5 +425,68 @@ class ShowtimeBulkServiceTest {
                 USER_ID, new ShowtimeDayCopyRequest(CINEMA_ID, SOURCE_DATE, targetDates, true)));
 
         assertEquals("INVALID_BULK_REQUEST", appException.getErrorCode());
+    }
+
+    private ShowtimeRequest showtimeRequest(Long movieId, Long hallId, String time, String basePrice) {
+        return new ShowtimeRequest(movieId, hallId, vietnamInstant(SOURCE_DATE, time), new BigDecimal(basePrice));
+    }
+
+    @Test
+    void createShowtimesSavesMixedMoviesWithTheirOwnPricesInRequestOrder() {
+        givenHalls(HALL_ID, OTHER_HALL_ID);
+        givenPlannerAcceptsEverythingWithTwoHourMovies();
+        when(showtimePersister.saveWithoutOverlap(any(Showtime.class), any(PlannedShowtimeSlot.class), isNull()))
+                .thenAnswer(invocationOnMock -> invocationOnMock.getArgument(0));
+
+        BulkShowtimeResponse bulkShowtimeResponse = showtimeBulkService.createShowtimes(
+                USER_ID,
+                new ShowtimeBulkCreateRequest(
+                        List.of(
+                                showtimeRequest(MOVIE_ID, HALL_ID, "09:00", "75000"),
+                                showtimeRequest(10L, OTHER_HALL_ID, "09:00", "90000")),
+                        false));
+
+        ArgumentCaptor<Showtime> showtimeCaptor = ArgumentCaptor.forClass(Showtime.class);
+        verify(showtimePersister, times(2))
+                .saveWithoutOverlap(showtimeCaptor.capture(), any(PlannedShowtimeSlot.class), isNull());
+        assertEquals(MOVIE_ID, showtimeCaptor.getAllValues().get(0).getMovieId());
+        assertEquals(10L, showtimeCaptor.getAllValues().get(1).getMovieId());
+        assertEquals(0, new BigDecimal("90000").compareTo(showtimeCaptor.getAllValues().get(1).getBasePrice()));
+        assertEquals(2, bulkShowtimeResponse.acceptedCount());
+        assertEquals("Phòng 4", bulkShowtimeResponse.items().get(1).hallName());
+    }
+
+    @Test
+    void createShowtimesRejectsTheSecondOfTwoOverlappingItemsInTheSameHall() {
+        givenHalls(HALL_ID);
+        givenPlannerAcceptsEverythingWithTwoHourMovies();
+
+        BulkShowtimeResponse bulkShowtimeResponse = showtimeBulkService.createShowtimes(
+                USER_ID,
+                new ShowtimeBulkCreateRequest(
+                        List.of(
+                                showtimeRequest(MOVIE_ID, HALL_ID, "09:00", "75000"),
+                                showtimeRequest(10L, HALL_ID, "11:10", "75000"),
+                                showtimeRequest(10L, HALL_ID, "11:15", "75000")),
+                        true));
+
+        assertEquals(BulkItemStatus.READY, bulkShowtimeResponse.items().get(0).status());
+        assertEquals(BulkItemStatus.CONFLICT, bulkShowtimeResponse.items().get(1).status());
+        assertEquals(BulkItemStatus.READY, bulkShowtimeResponse.items().get(2).status());
+        verifyNoInteractions(showtimePersister);
+    }
+
+    @Test
+    void createShowtimesStopsWholeRequestWhenActorCannotAccessACinema() {
+        givenHalls(HALL_ID);
+        doThrow(new AppException("Không có quyền", HttpStatus.FORBIDDEN, "BRANCH_ACCESS_DENIED"))
+                .when(branchAccessService).assertCanAccessCinema(USER_ID, CINEMA_ID);
+
+        AppException appException = assertThrows(AppException.class, () -> showtimeBulkService.createShowtimes(
+                USER_ID,
+                new ShowtimeBulkCreateRequest(List.of(showtimeRequest(MOVIE_ID, HALL_ID, "09:00", "75000")), false)));
+
+        assertEquals("BRANCH_ACCESS_DENIED", appException.getErrorCode());
+        verifyNoInteractions(showtimeSlotPlanner, showtimePersister);
     }
 }

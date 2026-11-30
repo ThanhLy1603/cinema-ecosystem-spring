@@ -3,6 +3,7 @@ package com.cinema.modules.showtime.controller;
 import com.cinema.common.response.ApiResponse;
 import com.cinema.modules.auth.security.AuthenticatedUser;
 import com.cinema.modules.movie.dto.response.MovieInfoResponse;
+import com.cinema.modules.showtime.dto.request.ShowtimeBulkCreateRequest;
 import com.cinema.modules.showtime.dto.request.ShowtimeDayCopyRequest;
 import com.cinema.modules.showtime.dto.request.ShowtimeDuplicateRequest;
 import com.cinema.modules.showtime.dto.request.ShowtimeRequest;
@@ -90,6 +91,14 @@ public class AdminShowtimeController {
             @AuthenticationPrincipal AuthenticatedUser authenticatedUser, @PathVariable Long showtimeId) {
         return ResponseEntity.ok(ApiResponse.success(
                 "Hủy suất chiếu thành công", showtimeAdminService.cancelShowtime(authenticatedUser.userId(), showtimeId)));
+    }
+
+    @PostMapping("/bulk")
+    public ResponseEntity<ApiResponse<BulkShowtimeResponse>> createShowtimes(
+            @AuthenticationPrincipal AuthenticatedUser authenticatedUser,
+            @Valid @RequestBody ShowtimeBulkCreateRequest showtimeBulkCreateRequest) {
+        return ResponseEntity.ok(ApiResponse.success(
+                showtimeBulkService.createShowtimes(authenticatedUser.userId(), showtimeBulkCreateRequest)));
     }
 
     @PostMapping("/duplicate")

@@ -145,6 +145,19 @@ class AdminShowtimeControllerTest {
     }
 
     @Test
+    void bulkCreateValidatesEveryItem() throws Exception {
+        mockMvc.perform(post("/api/v1/admin/showtimes/bulk")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[],\"dryRun\":false}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/admin/showtimes/bulk")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[{\"movieId\":9,\"hallId\":3,\"startTime\":\"2026-01-07T02:00:00Z\",\"basePrice\":-1}],\"dryRun\":false}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(showtimeBulkService);
+    }
+
+    @Test
     void duplicateRequiresSourceHallsAndDates() throws Exception {
         mockMvc.perform(post("/api/v1/admin/showtimes/duplicate")
                         .contentType(MediaType.APPLICATION_JSON)
