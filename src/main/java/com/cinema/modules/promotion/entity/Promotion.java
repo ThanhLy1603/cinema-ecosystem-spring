@@ -1,6 +1,8 @@
 package com.cinema.modules.promotion.entity;
 
+import com.cinema.common.entity.BaseEntity;
 import com.cinema.modules.promotion.enums.DiscountType;
+import com.cinema.modules.promotion.enums.PromotionScope;
 import com.cinema.modules.promotion.enums.PromotionStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -25,7 +27,7 @@ import java.util.Map;
 @NoArgsConstructor
 @Entity
 @Table(name = "promotions")
-public class Promotion {
+public class Promotion extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -37,6 +39,9 @@ public class Promotion {
     @Column(name = "title", nullable = false, length = 255)
     private String title;
 
+    @Column(name = "thumbnail_url")
+    private String thumbnailUrl;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "discount_type", nullable = false, length = 50)
     private DiscountType discountType;
@@ -47,8 +52,12 @@ public class Promotion {
     @Column(name = "max_discount_amount", precision = 12, scale = 2)
     private BigDecimal maxDiscountAmount;
 
-    @Column(name = "min_order_amount", precision = 12, scale = 2)
-    private BigDecimal minOrderAmount;
+    @Column(name = "min_order_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal minOrderAmount = BigDecimal.ZERO;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "apply_scope", nullable = false, length = 20)
+    private PromotionScope applyScope = PromotionScope.ORDER;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "conditions", columnDefinition = "jsonb")
@@ -63,10 +72,10 @@ public class Promotion {
     @Column(name = "usage_limit")
     private Integer usageLimit;
 
-    @Column(name = "used_count")
-    private Integer usedCount;
+    @Column(name = "used_count", nullable = false, updatable = false)
+    private int usedCount;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", length = 50)
+    @Column(name = "status", nullable = false, length = 50)
     private PromotionStatus status = PromotionStatus.ACTIVE;
 }

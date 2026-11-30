@@ -3,7 +3,9 @@ package com.cinema.modules.movie.service;
 import com.cinema.common.exception.AppException;
 import com.cinema.modules.movie.dto.request.GenreRequest;
 import com.cinema.modules.movie.dto.request.PersonRequest;
-import com.cinema.modules.movie.dto.response.CatalogImportReportResponse;
+import com.cinema.common.excel.SheetImportReportResponse;
+import com.cinema.common.excel.SheetImportWorkbook;
+import com.cinema.common.excel.SheetImporter;
 import com.cinema.modules.movie.entity.Genre;
 import com.cinema.modules.movie.enums.CatalogImportType;
 import com.cinema.modules.movie.repository.GenreRepository;
@@ -60,7 +62,7 @@ class CatalogImportServiceTest {
     void setUp() {
         Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
         catalogImportService = new CatalogImportService(
-                new CatalogImportWorkbook(),
+                new SheetImporter(new SheetImportWorkbook()),
                 List.of(
                         new GenreImportDefinition(genreRepository, genreAdminService, validator),
                         new PersonImportDefinition(personRepository, personAdminService, validator)));
@@ -92,7 +94,7 @@ class CatalogImportServiceTest {
                 CatalogImportType.GENRES,
                 List.of(List.of("Cổ Trang"), List.of("cổ trang"), List.of("HÀNH ĐỘNG"), List.of("a".repeat(101))));
 
-        CatalogImportReportResponse previewReport =
+        SheetImportReportResponse previewReport =
                 catalogImportService.previewImport(CatalogImportType.GENRES, content);
 
         assertEquals(1, previewReport.validRows());
@@ -100,7 +102,7 @@ class CatalogImportServiceTest {
         assertEquals(1, previewReport.errorRows());
         verify(genreAdminService, never()).createGenre(any());
 
-        assertEquals(1, catalogImportService.importRows(CatalogImportType.GENRES, content).createdRows());
+        assertEquals(1, catalogImportService.importRows(CatalogImportType.GENRES, content, false).createdRows());
         verify(genreAdminService).createGenre(new GenreRequest("Cổ Trang"));
     }
 
@@ -112,11 +114,11 @@ class CatalogImportServiceTest {
                         List.of("Lý Hải", "https://cdn/ly-hai.jpg", "Đạo diễn"),
                         List.of("Nana", "sai-duong-dan", "")));
 
-        CatalogImportReportResponse catalogImportReportResponse =
-                catalogImportService.importRows(CatalogImportType.PERSONS, content);
+        SheetImportReportResponse sheetImportReportResponse =
+                catalogImportService.importRows(CatalogImportType.PERSONS, content, false);
 
-        assertEquals(1, catalogImportReportResponse.createdRows());
-        assertEquals(1, catalogImportReportResponse.errorRows());
+        assertEquals(1, sheetImportReportResponse.createdRows());
+        assertEquals(1, sheetImportReportResponse.errorRows());
         verify(personAdminService).createPerson(new PersonRequest("Lý Hải", "https://cdn/ly-hai.jpg", "Đạo diễn"));
     }
 

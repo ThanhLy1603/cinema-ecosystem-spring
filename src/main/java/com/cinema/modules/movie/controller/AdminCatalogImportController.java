@@ -1,7 +1,8 @@
 package com.cinema.modules.movie.controller;
 
 import com.cinema.common.response.ApiResponse;
-import com.cinema.modules.movie.dto.response.CatalogImportReportResponse;
+import com.cinema.common.excel.ImportFiles;
+import com.cinema.common.excel.SheetImportReportResponse;
 import com.cinema.modules.movie.enums.CatalogImportType;
 import com.cinema.modules.movie.service.interfaces.ICatalogImportService;
 import lombok.RequiredArgsConstructor;
@@ -36,19 +37,23 @@ public class AdminCatalogImportController {
     }
 
     @PostMapping(path = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<CatalogImportReportResponse>> previewImport(
+    public ResponseEntity<ApiResponse<SheetImportReportResponse>> previewImport(
             @PathVariable String catalog, @RequestPart("file") MultipartFile multipartFile) {
         return ResponseEntity.ok(ApiResponse.success(catalogImportService.previewImport(
                 CatalogImportType.fromPath(catalog), ImportFiles.readXlsx(multipartFile))));
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<CatalogImportReportResponse>> importRows(
-            @PathVariable String catalog, @RequestPart("file") MultipartFile multipartFile) {
-        CatalogImportReportResponse catalogImportReportResponse = catalogImportService.importRows(
-                CatalogImportType.fromPath(catalog), ImportFiles.readXlsx(multipartFile));
+    public ResponseEntity<ApiResponse<SheetImportReportResponse>> importRows(
+            @PathVariable String catalog,
+            @RequestPart("file") MultipartFile multipartFile,
+            @RequestParam(defaultValue = "false") boolean updateExisting) {
+        SheetImportReportResponse sheetImportReportResponse = catalogImportService.importRows(
+                CatalogImportType.fromPath(catalog), ImportFiles.readXlsx(multipartFile), updateExisting);
         return ResponseEntity.ok(ApiResponse.success(
-                "Đã tạo " + catalogImportReportResponse.createdRows() + " mục", catalogImportReportResponse));
+                "Đã tạo " + sheetImportReportResponse.createdRows() + " và cập nhật "
+                        + sheetImportReportResponse.updatedRows() + " mục",
+                sheetImportReportResponse));
     }
 
     @PostMapping(path = "/rows", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

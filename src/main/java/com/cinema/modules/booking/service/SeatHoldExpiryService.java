@@ -3,6 +3,7 @@ package com.cinema.modules.booking.service;
 import com.cinema.modules.booking.dto.message.SeatStateChange;
 import com.cinema.modules.booking.entity.Booking;
 import com.cinema.modules.booking.entity.SeatReservation;
+import com.cinema.modules.booking.event.BookingClosedEvent;
 import com.cinema.modules.booking.enums.BookingStatus;
 import com.cinema.modules.booking.enums.SeatAvailability;
 import com.cinema.modules.booking.enums.SeatReservationStatus;
@@ -10,6 +11,7 @@ import com.cinema.modules.booking.repository.BookingRepository;
 import com.cinema.modules.booking.repository.SeatReservationRepository;
 import com.cinema.modules.booking.service.interfaces.ISeatHoldExpiryService;
 import com.cinema.modules.booking.service.interfaces.ISeatStatusBroadcaster;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -31,16 +33,19 @@ public class SeatHoldExpiryService implements ISeatHoldExpiryService {
     private final BookingRepository bookingRepository;
     private final ISeatStatusBroadcaster seatStatusBroadcaster;
     private final Clock clock;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     public SeatHoldExpiryService(
             SeatReservationRepository seatReservationRepository,
             BookingRepository bookingRepository,
             ISeatStatusBroadcaster seatStatusBroadcaster,
-            Clock clock) {
+            Clock clock,
+            ApplicationEventPublisher applicationEventPublisher) {
         this.seatReservationRepository = seatReservationRepository;
         this.bookingRepository = bookingRepository;
         this.seatStatusBroadcaster = seatStatusBroadcaster;
         this.clock = clock;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     @Transactional
@@ -85,6 +90,8 @@ public class SeatHoldExpiryService implements ISeatHoldExpiryService {
             booking.setStatus(BookingStatus.EXPIRED);
         }
         bookingRepository.saveAll(overdueBookings);
+        overdueBookings.forEach(
+                booking -> applicationEventPublisher.publishEvent(new BookingClosedEvent(booking.getId())));
         return releasedSeatReservations;
     }
 

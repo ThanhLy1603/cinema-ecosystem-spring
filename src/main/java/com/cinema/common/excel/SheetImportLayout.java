@@ -1,12 +1,12 @@
-package com.cinema.modules.movie.model;
+package com.cinema.common.excel;
 
 import java.util.List;
 
-public record CatalogImportLayout(
+public record SheetImportLayout(
         String sheetName,
-        List<CatalogImportColumn> columns,
+        List<SheetImportColumn> columns,
         List<List<String>> sampleRows,
-        String existingHeader,
+        List<SheetReferenceList> referenceLists,
         List<String> guideLines,
         String templateFilename) {
 }

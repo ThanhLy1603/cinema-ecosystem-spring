@@ -32,6 +32,8 @@ public interface MovieRepository extends JpaRepository<Movie, Long>, JpaSpecific
 
     boolean existsByTitleIgnoreCaseAndDeletedFalse(String title);
 
+    List<Movie> findByTitleIgnoreCaseAndDeletedFalse(String title);
+
     List<Movie> findAllByDeletedFalseOrderByTitleAscIdAsc();
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

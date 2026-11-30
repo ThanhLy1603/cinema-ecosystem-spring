@@ -39,6 +39,7 @@ public class BookingFnbService implements IBookingFnbService {
     private final SeatGapChecker seatGapChecker;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
+    private final BookingAmountUpdater bookingAmountUpdater;
 
     @Override
     public BookingFnbResponse getPendingFnb(Long userId) {
@@ -70,9 +71,7 @@ public class BookingFnbService implements IBookingFnbService {
         bookingFnbDetailRepository.saveAll(bookingFnbDetails);
         bookingFnbDetailRepository.flush();
         BookingFnbResponse bookingFnbResponse = toBookingFnbResponse(userId, booking, bookingFnbDetails, now);
-        BigDecimal discountAmount = Objects.requireNonNullElse(booking.getDiscountAmount(), BigDecimal.ZERO);
-        booking.setTotalAmount(bookingFnbResponse.totalAmount());
-        booking.setFinalAmount(bookingFnbResponse.totalAmount().subtract(discountAmount));
+        bookingAmountUpdater.update(booking, bookingFnbResponse.ticketAmount(), bookingFnbResponse.fnbAmount());
         bookingRepository.save(booking);
         return bookingFnbResponse;
     }

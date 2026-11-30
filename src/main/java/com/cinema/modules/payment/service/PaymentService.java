@@ -169,7 +169,7 @@ public class PaymentService implements IPaymentService {
             recordResult(payment.getTransactionRef(), PaymentStatus.FAILED, params);
             return new VnpayIpnResponse(RSP_SUCCESS, "Confirm Success");
         }
-        SettlementOutcome settlementOutcome = bookingSettlementService.settlePaidBooking(payment.getBookingId());
+        SettlementOutcome settlementOutcome = bookingSettlementService.settlePaidBooking(payment.getBookingId(), payment.getAmount());
         recordResult(payment.getTransactionRef(), PaymentStatus.SUCCESS, params);
         if (settlementOutcome == SettlementOutcome.REFUND_REQUIRED) {
             log.warn("Giao dịch {} thành công nhưng đơn {} cần hoàn tiền", payment.getTransactionRef(), payment.getBookingId());

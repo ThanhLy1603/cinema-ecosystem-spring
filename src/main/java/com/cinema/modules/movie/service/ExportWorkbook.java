@@ -2,8 +2,9 @@ package com.cinema.modules.movie.service;
 
 import com.cinema.modules.movie.model.ExportColumn;
 import com.cinema.modules.movie.model.ExportSheet;
-import com.cinema.modules.movie.util.ExcelSheets;
-import com.cinema.modules.movie.util.ExcelStyles;
+import com.cinema.common.excel.ExcelSheets;
+import com.cinema.common.excel.ExcelStyles;
+
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Row;

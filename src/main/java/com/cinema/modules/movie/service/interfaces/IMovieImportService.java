@@ -10,7 +10,7 @@ public interface IMovieImportService {
 
     MovieImportReportResponse previewImport(byte[] content);
 
-    MovieImportReportResponse importMovies(byte[] content);
+    MovieImportReportResponse importMovies(byte[] content, boolean updateExisting);
 
     byte[] exportRows(byte[] content, Collection<Integer> rowNumbers);
 }

@@ -1,0 +1,17 @@
+package com.cinema.modules.promotion.enums;
+
+public enum PromotionRejection {
+    INACTIVE,
+    NOT_STARTED,
+    ENDED,
+    EXHAUSTED,
+    UNSUPPORTED_CONDITION,
+    USER_LIMIT_REACHED,
+    MIN_ORDER_NOT_REACHED,
+    MIN_TICKETS_NOT_REACHED,
+    DAY_NOT_APPLICABLE,
+    CINEMA_NOT_APPLICABLE,
+    TIER_NOT_APPLICABLE,
+    NOTHING_TO_DISCOUNT,
+    ORDER_WOULD_BE_FREE
+}

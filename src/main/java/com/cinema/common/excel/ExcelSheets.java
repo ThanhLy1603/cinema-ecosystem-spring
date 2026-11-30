@@ -1,4 +1,4 @@
-package com.cinema.modules.movie.util;
+package com.cinema.common.excel;
 
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
@@ -27,6 +27,7 @@ public final class ExcelSheets {
     private static final String FONT_NAME = "Times New Roman";
     private static final short FONT_SIZE = 14;
     private static final DateTimeFormatter CELL_DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter CELL_TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
 
     private ExcelSheets() {
     }
@@ -90,12 +91,18 @@ public final class ExcelSheets {
         String value = switch (cellType) {
             case STRING -> cell.getStringCellValue();
             case NUMERIC -> DateUtil.isCellDateFormatted(cell)
-                    ? cell.getLocalDateTimeCellValue().toLocalDate().format(CELL_DATE_FORMAT)
+                    ? formatDateCell(cell)
                     : BigDecimal.valueOf(cell.getNumericCellValue()).stripTrailingZeros().toPlainString();
             case BOOLEAN -> String.valueOf(cell.getBooleanCellValue());
             default -> "";
         };
         return Normalizer.normalize(value, Normalizer.Form.NFC).strip();
+    }
+
+    private static String formatDateCell(Cell cell) {
+        return cell.getNumericCellValue() < 1
+                ? cell.getLocalDateTimeCellValue().toLocalTime().format(CELL_TIME_FORMAT)
+                : cell.getLocalDateTimeCellValue().toLocalDate().format(CELL_DATE_FORMAT);
     }
 
     public static String normalizeHeader(String header) {

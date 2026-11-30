@@ -25,6 +25,8 @@ public interface FnbComboRepository extends JpaRepository<FnbCombo, Long>, JpaSp
     @EntityGraph(attributePaths = {"fnbComboItems", "fnbComboItems.fnbItem"})
     List<FnbCombo> findAllByDeletedFalseAndStatusOrderByNameAscIdAsc(FnbStatus status);
 
+    List<FnbCombo> findAllByDeletedFalseOrderByNameAscIdAsc();
+
     boolean existsByNameIgnoreCaseAndDeletedFalse(String name);
 
     boolean existsByNameIgnoreCaseAndDeletedFalseAndIdNot(String name, Long comboId);

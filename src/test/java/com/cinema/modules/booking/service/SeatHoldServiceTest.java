@@ -1,5 +1,7 @@
 package com.cinema.modules.booking.service;
 
+import com.cinema.modules.promotion.service.interfaces.IPromotionUsageService;
+import org.springframework.context.ApplicationEventPublisher;
 import com.cinema.common.exception.AppException;
 import com.cinema.config.properties.BookingPolicyProperties;
 import com.cinema.modules.booking.dto.message.SeatStateChange;
@@ -100,6 +102,12 @@ class SeatHoldServiceTest {
     @Mock
     private PlatformTransactionManager platformTransactionManager;
 
+    @Mock
+    private IPromotionUsageService promotionUsageService;
+
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
+
     private final List<SeatReservation> storedSeatReservations = new ArrayList<>();
     private SeatHoldService seatHoldService;
     private Booking storedBooking;
@@ -118,7 +126,10 @@ class SeatHoldServiceTest {
                 redissonClient,
                 new TransactionTemplate(platformTransactionManager),
                 new BookingPolicyProperties(30),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                new BookingAmountUpdater(
+                        bookingFnbDetailRepository, seatReservationRepository, showtimeQueryService, promotionUsageService),
+                applicationEventPublisher);
         lenient().when(platformTransactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         lenient().when(redissonClient.getLock(any(String.class))).thenReturn(rLock);
         lenient().when(rLock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);

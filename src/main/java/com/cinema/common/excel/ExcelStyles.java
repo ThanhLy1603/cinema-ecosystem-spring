@@ -1,4 +1,4 @@
-package com.cinema.modules.movie.util;
+package com.cinema.common.excel;
 
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Font;

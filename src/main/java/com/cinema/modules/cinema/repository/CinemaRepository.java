@@ -27,6 +27,8 @@ public interface CinemaRepository extends JpaRepository<Cinema, Long>, JpaSpecif
 
     Optional<Cinema> findByIdAndDeleted(Long cinemaId, boolean deleted);
 
+    List<Cinema> findAllByDeletedFalseOrderByNameAsc();
+
     boolean existsBySlugAndDeletedFalse(String slug);
 
     @Query("""

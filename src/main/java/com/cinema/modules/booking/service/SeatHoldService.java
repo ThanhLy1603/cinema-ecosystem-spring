@@ -9,6 +9,7 @@ import com.cinema.modules.booking.dto.response.HeldSeatResponse;
 import com.cinema.modules.booking.dto.response.SeatHoldResponse;
 import com.cinema.modules.booking.entity.Booking;
 import com.cinema.modules.booking.entity.SeatReservation;
+import com.cinema.modules.booking.event.BookingClosedEvent;
 import com.cinema.modules.booking.enums.BookingStatus;
 import com.cinema.modules.booking.enums.SeatAvailability;
 import com.cinema.modules.booking.enums.SeatReservationStatus;
@@ -28,6 +29,7 @@ import com.cinema.modules.showtime.service.interfaces.IShowtimeQueryService;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.redisson.client.RedisException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -66,6 +68,8 @@ public class SeatHoldService implements ISeatHoldService {
     private final TransactionTemplate transactionTemplate;
     private final BookingPolicyProperties bookingPolicyProperties;
     private final Clock clock;
+    private final BookingAmountUpdater bookingAmountUpdater;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     public SeatHoldService(
             BookingRepository bookingRepository,
@@ -78,7 +82,9 @@ public class SeatHoldService implements ISeatHoldService {
             RedissonClient redissonClient,
             TransactionTemplate transactionTemplate,
             BookingPolicyProperties bookingPolicyProperties,
-            Clock clock) {
+            Clock clock,
+            BookingAmountUpdater bookingAmountUpdater,
+            ApplicationEventPublisher applicationEventPublisher) {
         this.bookingRepository = bookingRepository;
         this.seatReservationRepository = seatReservationRepository;
         this.bookingFnbDetailRepository = bookingFnbDetailRepository;
@@ -90,6 +96,8 @@ public class SeatHoldService implements ISeatHoldService {
         this.transactionTemplate = transactionTemplate;
         this.bookingPolicyProperties = bookingPolicyProperties;
         this.clock = clock;
+        this.bookingAmountUpdater = bookingAmountUpdater;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     @Override
@@ -188,8 +196,9 @@ public class SeatHoldService implements ISeatHoldService {
         broadcastAfterCommit(showtimeId, List.of(new SeatStateChange(seatId, SeatAvailability.AVAILABLE)));
         if (seatReservationRepository.findByBookingIdOrderBySeatId(booking.getId()).isEmpty()) {
             bookingFnbDetailRepository.deleteAllByBookingId(booking.getId());
-            booking.setStatus(BookingStatus.CANCELLED);
+            applicationEventPublisher.publishEvent(new BookingClosedEvent(booking.getId()));
             updateBookingAmounts(booking, BigDecimal.ZERO);
+            booking.setStatus(BookingStatus.CANCELLED);
             return emptyHold(showtimeId, now);
         }
         SeatHoldResponse seatHoldResponse = toSeatHoldResponse(booking, now);
@@ -240,6 +249,7 @@ public class SeatHoldService implements ISeatHoldService {
         seatReservationRepository.deleteAllInBatch(seatReservations);
         booking.setStatus(closedStatus);
         bookingRepository.saveAndFlush(booking);
+        applicationEventPublisher.publishEvent(new BookingClosedEvent(booking.getId()));
         if (!seatReservations.isEmpty()) {
             broadcastAfterCommit(
                     booking.getShowtimeId(),
@@ -252,9 +262,7 @@ public class SeatHoldService implements ISeatHoldService {
     private void updateBookingAmounts(Booking booking, BigDecimal ticketAmount) {
         BigDecimal fnbAmount = Objects.requireNonNullElse(
                 bookingFnbDetailRepository.sumAmountByBookingId(booking.getId()), BigDecimal.ZERO);
-        BigDecimal totalAmount = ticketAmount.add(fnbAmount);
-        booking.setTotalAmount(totalAmount);
-        booking.setFinalAmount(totalAmount.subtract(booking.getDiscountAmount()));
+        bookingAmountUpdater.update(booking, ticketAmount, fnbAmount);
         bookingRepository.save(booking);
     }
 

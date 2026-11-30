@@ -1,5 +1,6 @@
 package com.cinema.modules.booking.service;
 
+import org.springframework.context.ApplicationEventPublisher;
 import com.cinema.modules.booking.dto.message.SeatStateChange;
 import com.cinema.modules.booking.entity.Booking;
 import com.cinema.modules.booking.entity.SeatReservation;
@@ -43,13 +44,17 @@ class SeatHoldExpiryServiceTest {
     @Mock
     private ISeatStatusBroadcaster seatStatusBroadcaster;
 
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
+
     private SeatHoldExpiryService seatHoldExpiryService;
 
     @BeforeEach
     void setUp() {
         TransactionSynchronizationManager.initSynchronization();
         seatHoldExpiryService = new SeatHoldExpiryService(
-                seatReservationRepository, bookingRepository, seatStatusBroadcaster, Clock.fixed(NOW, ZoneOffset.UTC));
+                seatReservationRepository, bookingRepository, seatStatusBroadcaster, Clock.fixed(NOW, ZoneOffset.UTC),
+                applicationEventPublisher);
     }
 
     @AfterEach

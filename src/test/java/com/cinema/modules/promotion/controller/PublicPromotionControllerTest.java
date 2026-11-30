@@ -40,13 +40,15 @@ class PublicPromotionControllerTest {
     void returnsRunningPromotionsInsideTheApiResponseEnvelope() throws Exception {
         when(promotionPublicService.findRunningPromotions()).thenReturn(List.of(new PublicPromotionResponse(
                 1L, "TUESDAY20", "Thứ 3 giảm 20%", DiscountType.PERCENT, new BigDecimal("20.00"), null,
-                new BigDecimal("100000.00"), Instant.parse("2026-11-01T00:00:00Z"), Instant.parse("2026-12-01T00:00:00Z"))));
+                new BigDecimal("100000.00"), Instant.parse("2026-11-01T00:00:00Z"), Instant.parse("2026-12-01T00:00:00Z"),
+                "https://cdn/tuesday.png")));
 
         mockMvc.perform(get("/api/v1/promotions/public"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].code").value("TUESDAY20"))
                 .andExpect(jsonPath("$.data[0].discountType").value("PERCENT"))
-                .andExpect(jsonPath("$.data[0].discountValue").value(20.0));
+                .andExpect(jsonPath("$.data[0].discountValue").value(20.0))
+                .andExpect(jsonPath("$.data[0].thumbnailUrl").value("https://cdn/tuesday.png"));
     }
 }

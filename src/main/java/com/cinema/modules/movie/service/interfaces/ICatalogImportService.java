@@ -1,6 +1,6 @@
 package com.cinema.modules.movie.service.interfaces;
 
-import com.cinema.modules.movie.dto.response.CatalogImportReportResponse;
+import com.cinema.common.excel.SheetImportReportResponse;
 import com.cinema.modules.movie.enums.CatalogImportType;
 
 import java.util.Collection;
@@ -11,9 +11,10 @@ public interface ICatalogImportService {
 
     String templateFilename(CatalogImportType catalogImportType);
 
-    CatalogImportReportResponse previewImport(CatalogImportType catalogImportType, byte[] content);
+    SheetImportReportResponse previewImport(CatalogImportType catalogImportType, byte[] content);
 
-    CatalogImportReportResponse importRows(CatalogImportType catalogImportType, byte[] content);
+    SheetImportReportResponse importRows(
+            CatalogImportType catalogImportType, byte[] content, boolean updateExisting);
 
     byte[] exportRows(CatalogImportType catalogImportType, byte[] content, Collection<Integer> rowNumbers);
 }

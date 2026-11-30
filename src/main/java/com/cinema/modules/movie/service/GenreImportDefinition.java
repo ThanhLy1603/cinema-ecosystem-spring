@@ -1,16 +1,19 @@
 package com.cinema.modules.movie.service;
 
+import com.cinema.common.excel.ExcelSheets;
+import com.cinema.common.excel.SheetImportCheck;
+import com.cinema.common.excel.SheetImportColumn;
+import com.cinema.common.excel.SheetImportLayout;
+import com.cinema.common.excel.SheetImportRow;
+import com.cinema.common.excel.SheetNameChecks;
+import com.cinema.common.excel.SheetReferenceList;
+import com.cinema.common.excel.SheetValues;
 import com.cinema.modules.movie.dto.request.GenreRequest;
 import com.cinema.modules.movie.entity.Genre;
 import com.cinema.modules.movie.enums.CatalogImportType;
-import com.cinema.modules.movie.model.CatalogImportColumn;
-import com.cinema.modules.movie.model.CatalogImportLayout;
-import com.cinema.modules.movie.model.CatalogImportRow;
 import com.cinema.modules.movie.repository.GenreRepository;
 import com.cinema.modules.movie.service.interfaces.ICatalogImportDefinition;
 import com.cinema.modules.movie.service.interfaces.IGenreAdminService;
-import com.cinema.modules.movie.util.ExcelSheets;
-import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -21,13 +24,13 @@ import java.util.List;
 @RequiredArgsConstructor
 public class GenreImportDefinition implements ICatalogImportDefinition {
 
-    private static final CatalogImportLayout LAYOUT = new CatalogImportLayout(
+    private static final SheetImportLayout LAYOUT = new SheetImportLayout(
             "Thể loại",
-            List.of(new CatalogImportColumn("Tên thể loại", true, 40)),
+            List.of(new SheetImportColumn("Tên thể loại", true, 40)),
             List.of(
                     List.of(ExcelSheets.SAMPLE_PREFIX + " Cổ Trang"),
                     List.of(ExcelSheets.SAMPLE_PREFIX + " Tài Liệu")),
-            "Thể loại đang có",
+            List.of(),
             List.of(
                     "Mỗi dòng ở sheet Thể loại là một thể loại, tối đa 500 dòng mỗi lần.",
                     "Cột có dấu (*) màu đỏ là bắt buộc. Tên tối đa 100 ký tự.",
@@ -46,34 +49,39 @@ public class GenreImportDefinition implements ICatalogImportDefinition {
     }
 
     @Override
-    public CatalogImportLayout layout() {
-        return LAYOUT;
+    public SheetImportLayout layout(Long actorUserId) {
+        return new SheetImportLayout(
+                LAYOUT.sheetName(),
+                LAYOUT.columns(),
+                LAYOUT.sampleRows(),
+                List.of(new SheetReferenceList("Thể loại đang có", existingNames())),
+                LAYOUT.guideLines(),
+                LAYOUT.templateFilename());
     }
 
-    @Override
-    public List<String> existingNames() {
+    private List<String> existingNames() {
         return genreRepository.findAllByOrderByNameAsc().stream().map(Genre::getName).toList();
     }
 
     @Override
-    public List<String> validate(CatalogImportRow catalogImportRow) {
-        return validator.validate(toGenreRequest(catalogImportRow)).stream()
-                .map(ConstraintViolation::getMessage)
-                .sorted()
+    public List<SheetImportCheck> check(Long actorUserId, List<SheetImportRow> sheetImportRows) {
+        SheetNameChecks sheetNameChecks = new SheetNameChecks(existingNames(), "Đã có tên này trong hệ thống");
+        return sheetImportRows.stream()
+                .map(sheetImportRow -> sheetNameChecks.check(
+                        sheetImportRow,
+                        sheetImportRow.value(0),
+                        sheetImportRow.value(0),
+                        "",
+                        SheetValues.violationMessages(validator, toGenreRequest(sheetImportRow))))
                 .toList();
     }
 
     @Override
-    public String describe(CatalogImportRow catalogImportRow) {
-        return "";
+    public void create(Long actorUserId, SheetImportRow sheetImportRow) {
+        genreAdminService.createGenre(toGenreRequest(sheetImportRow));
     }
 
-    @Override
-    public void create(CatalogImportRow catalogImportRow) {
-        genreAdminService.createGenre(toGenreRequest(catalogImportRow));
-    }
-
-    private static GenreRequest toGenreRequest(CatalogImportRow catalogImportRow) {
-        return new GenreRequest(catalogImportRow.value(0));
+    private static GenreRequest toGenreRequest(SheetImportRow sheetImportRow) {
+        return new GenreRequest(sheetImportRow.value(0));
     }
 }

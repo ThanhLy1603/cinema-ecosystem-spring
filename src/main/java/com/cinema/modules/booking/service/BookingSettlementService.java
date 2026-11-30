@@ -6,6 +6,7 @@ import com.cinema.modules.booking.dto.response.PayableBookingResponse;
 import com.cinema.modules.booking.entity.Booking;
 import com.cinema.modules.booking.entity.SeatReservation;
 import com.cinema.modules.booking.entity.Ticket;
+import com.cinema.modules.booking.event.BookingClosedEvent;
 import com.cinema.modules.booking.enums.BookingStatus;
 import com.cinema.modules.booking.enums.SalesChannel;
 import com.cinema.modules.booking.enums.SeatAvailability;
@@ -17,6 +18,8 @@ import com.cinema.modules.booking.repository.BookingRepository;
 import com.cinema.modules.booking.repository.SeatReservationRepository;
 import com.cinema.modules.booking.repository.TicketRepository;
 import com.cinema.modules.booking.service.interfaces.IBookingSettlementService;
+import com.cinema.modules.promotion.dto.response.AppliedPromotionResponse;
+import com.cinema.modules.promotion.service.interfaces.IPromotionUsageService;
 import com.cinema.modules.booking.service.interfaces.ISeatStatusBroadcaster;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,6 +43,9 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class BookingSettlementService implements IBookingSettlementService {
 
+    private static final String SEATS_LOST_REASON = "ghế không còn giữ được";
+    private static final String AMOUNT_CHANGED_REASON = "số tiền đã trả không khớp với đơn";
+
     private final BookingRepository bookingRepository;
     private final SeatReservationRepository seatReservationRepository;
     private final TicketRepository ticketRepository;
@@ -49,6 +55,8 @@ public class BookingSettlementService implements IBookingSettlementService {
     private final ISeatStatusBroadcaster seatStatusBroadcaster;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final Clock clock;
+    private final BookingAmountUpdater bookingAmountUpdater;
+    private final IPromotionUsageService promotionUsageService;
 
     @Transactional
     @Override
@@ -68,6 +76,7 @@ public class BookingSettlementService implements IBookingSettlementService {
             throw new AppException(
                     "Giá trị đơn đặt vé không hợp lệ", HttpStatus.CONFLICT, "BOOKING_AMOUNT_INVALID");
         }
+        assertPromotionStillApplies(booking);
         return new PayableBookingResponse(
                 booking.getId(),
                 booking.getBookingCode(),
@@ -78,17 +87,17 @@ public class BookingSettlementService implements IBookingSettlementService {
 
     @Transactional
     @Override
-    public SettlementOutcome settlePaidBooking(Long bookingId) {
-        return settle(bookingId, null);
+    public SettlementOutcome settlePaidBooking(Long bookingId, BigDecimal paidAmount) {
+        return settle(bookingId, null, paidAmount);
     }
 
     @Transactional
     @Override
     public SettlementOutcome settleCounterBooking(Long bookingId, Long customerUserId, Long staffUserId) {
-        return settle(bookingId, new CounterSaleOwner(customerUserId, staffUserId));
+        return settle(bookingId, new CounterSaleOwner(customerUserId, staffUserId), null);
     }
 
-    private SettlementOutcome settle(Long bookingId, CounterSaleOwner counterSaleOwner) {
+    private SettlementOutcome settle(Long bookingId, CounterSaleOwner counterSaleOwner, BigDecimal paidAmount) {
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new AppException("Không tìm thấy đơn đặt vé", HttpStatus.NOT_FOUND, "BOOKING_NOT_FOUND"));
         if (booking.getStatus() == BookingStatus.PAID) {
@@ -98,14 +107,17 @@ public class BookingSettlementService implements IBookingSettlementService {
             return SettlementOutcome.REFUND_REQUIRED;
         }
         if (booking.getStatus() != BookingStatus.PENDING) {
-            return markRefundRequired(booking);
+            return markRefundRequired(booking, SEATS_LOST_REASON);
+        }
+        if (paidAmount != null && booking.getFinalAmount().compareTo(paidAmount) != 0) {
+            return markRefundRequired(booking, AMOUNT_CHANGED_REASON);
         }
         List<SeatReservation> seatReservations = seatReservationRepository.findByBookingIdOrderBySeatId(bookingId);
         boolean allSeatsStillHeld = !seatReservations.isEmpty()
                 && seatReservations.stream()
                         .allMatch(seatReservation -> seatReservation.getStatus() == SeatReservationStatus.HELD);
         if (!allSeatsStillHeld) {
-            return markRefundRequired(booking);
+            return markRefundRequired(booking, SEATS_LOST_REASON);
         }
         issueTickets(booking, seatReservations, counterSaleOwner);
         return SettlementOutcome.PAID;
@@ -163,10 +175,25 @@ public class BookingSettlementService implements IBookingSettlementService {
         return ticketAmount.divide(BigDecimal.valueOf(seatReservations.size()), 2, RoundingMode.HALF_UP);
     }
 
-    private SettlementOutcome markRefundRequired(Booking booking) {
-        log.warn("Đơn {} đã nhận thanh toán nhưng ghế không còn giữ được, cần hoàn tiền", booking.getBookingCode());
+    private void assertPromotionStillApplies(Booking booking) {
+        if (!promotionUsageService.hasActiveUsage(booking.getId())) {
+            return;
+        }
+        promotionUsageService.findApplied(bookingAmountUpdater.toPromotionOrder(booking))
+                .map(AppliedPromotionResponse::ineligibleReason)
+                .ifPresent(ineligibleReason -> {
+                    throw new AppException(
+                            ineligibleReason + ". Hãy gỡ mã để tiếp tục thanh toán",
+                            HttpStatus.CONFLICT,
+                            "PROMOTION_NOT_ELIGIBLE");
+                });
+    }
+
+    private SettlementOutcome markRefundRequired(Booking booking, String reason) {
+        log.warn("Đơn {} đã nhận thanh toán nhưng {}, cần hoàn tiền", booking.getBookingCode(), reason);
         booking.setStatus(BookingStatus.REFUND_REQUIRED);
         bookingRepository.save(booking);
+        applicationEventPublisher.publishEvent(new BookingClosedEvent(booking.getId()));
         return SettlementOutcome.REFUND_REQUIRED;
     }
 

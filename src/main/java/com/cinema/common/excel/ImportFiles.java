@@ -1,4 +1,4 @@
-package com.cinema.modules.movie.controller;
+package com.cinema.common.excel;
 
 import com.cinema.common.exception.AppException;
 import org.springframework.http.ContentDisposition;
@@ -12,7 +12,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Locale;
 
-final class ImportFiles {
+public final class ImportFiles {
 
     private static final MediaType XLSX_MEDIA_TYPE =
             MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -20,7 +20,7 @@ final class ImportFiles {
     private ImportFiles() {
     }
 
-    static byte[] readXlsx(MultipartFile multipartFile) {
+    public static byte[] readXlsx(MultipartFile multipartFile) {
         String filename = multipartFile.getOriginalFilename();
         if (multipartFile.isEmpty() || filename == null || !filename.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
             throw new AppException("Hãy chọn tệp Excel định dạng .xlsx", HttpStatus.BAD_REQUEST, "INVALID_IMPORT_FILE");
@@ -32,7 +32,7 @@ final class ImportFiles {
         }
     }
 
-    static ResponseEntity<byte[]> toXlsxResponse(byte[] content, String filename) {
+    public static ResponseEntity<byte[]> toXlsxResponse(byte[] content, String filename) {
         return ResponseEntity.ok()
                 .contentType(XLSX_MEDIA_TYPE)
                 .header(HttpHeaders.CONTENT_DISPOSITION,

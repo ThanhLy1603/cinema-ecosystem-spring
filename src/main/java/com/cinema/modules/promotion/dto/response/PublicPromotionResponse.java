@@ -14,5 +14,6 @@ public record PublicPromotionResponse(
         BigDecimal maxDiscountAmount,
         BigDecimal minOrderAmount,
         Instant startDate,
-        Instant endDate) {
+        Instant endDate,
+        String thumbnailUrl) {
 }

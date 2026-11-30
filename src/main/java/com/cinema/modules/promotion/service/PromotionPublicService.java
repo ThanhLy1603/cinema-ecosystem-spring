@@ -41,6 +41,7 @@ public class PromotionPublicService implements IPromotionPublicService {
                 promotion.getMaxDiscountAmount(),
                 promotion.getMinOrderAmount(),
                 promotion.getStartDate(),
-                promotion.getEndDate());
+                promotion.getEndDate(),
+                promotion.getThumbnailUrl());
     }
 }

@@ -1,5 +1,6 @@
 package com.cinema.modules.movie.controller;
 
+import com.cinema.common.excel.ImportFiles;
 import com.cinema.common.response.ApiResponse;
 import com.cinema.modules.movie.dto.response.MovieImportReportResponse;
 import com.cinema.modules.movie.service.interfaces.IMovieImportService;
@@ -38,11 +39,14 @@ public class AdminMovieImportController {
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<MovieImportReportResponse>> importMovies(
-            @RequestPart("file") MultipartFile multipartFile) {
+            @RequestPart("file") MultipartFile multipartFile,
+            @RequestParam(defaultValue = "false") boolean updateExisting) {
         MovieImportReportResponse movieImportReportResponse =
-                movieImportService.importMovies(ImportFiles.readXlsx(multipartFile));
+                movieImportService.importMovies(ImportFiles.readXlsx(multipartFile), updateExisting);
         return ResponseEntity.ok(ApiResponse.success(
-                "Đã tạo " + movieImportReportResponse.createdRows() + " phim", movieImportReportResponse));
+                "Đã tạo " + movieImportReportResponse.createdRows() + " và cập nhật "
+                        + movieImportReportResponse.updatedRows() + " phim",
+                movieImportReportResponse));
     }
 
     @PostMapping(path = "/rows", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

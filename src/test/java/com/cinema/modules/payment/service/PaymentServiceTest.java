@@ -109,7 +109,7 @@ class PaymentServiceTest {
         VnpayIpnResponse vnpayIpnResponse = paymentService.processVnpayIpn(params);
 
         assertEquals("97", vnpayIpnResponse.rspCode());
-        verify(bookingSettlementService, never()).settlePaidBooking(anyLong());
+        verify(bookingSettlementService, never()).settlePaidBooking(anyLong(), any(BigDecimal.class));
     }
 
     @Test
@@ -124,13 +124,13 @@ class PaymentServiceTest {
         VnpayIpnResponse vnpayIpnResponse = paymentService.processVnpayIpn(ipnParams("00", "17000000"));
 
         assertEquals("04", vnpayIpnResponse.rspCode());
-        verify(bookingSettlementService, never()).settlePaidBooking(anyLong());
+        verify(bookingSettlementService, never()).settlePaidBooking(anyLong(), any(BigDecimal.class));
         assertEquals(PaymentStatus.PENDING, payment.getStatus());
     }
 
     @Test
     void successfulIpnSettlesTheBookingAndMarksThePaymentSuccessful() {
-        when(bookingSettlementService.settlePaidBooking(BOOKING_ID)).thenReturn(SettlementOutcome.PAID);
+        when(bookingSettlementService.settlePaidBooking(BOOKING_ID, new BigDecimal("180000.00"))).thenReturn(SettlementOutcome.PAID);
 
         VnpayIpnResponse vnpayIpnResponse = paymentService.processVnpayIpn(ipnParams("00", "18000000"));
 
@@ -143,7 +143,7 @@ class PaymentServiceTest {
 
     @Test
     void repeatedIpnAnswersOkEveryTimeAndKeepsTheFirstPaymentRecord() {
-        when(bookingSettlementService.settlePaidBooking(BOOKING_ID))
+        when(bookingSettlementService.settlePaidBooking(BOOKING_ID, new BigDecimal("180000.00")))
                 .thenReturn(SettlementOutcome.PAID, SettlementOutcome.ALREADY_PAID, SettlementOutcome.ALREADY_PAID);
 
         VnpayIpnResponse firstResponse = paymentService.processVnpayIpn(ipnParams("00", "18000000"));
@@ -162,7 +162,7 @@ class PaymentServiceTest {
 
     @Test
     void ipnForABookingThatLostItsSeatsStillRecordsThePaymentButReportsNoTickets() {
-        when(bookingSettlementService.settlePaidBooking(BOOKING_ID)).thenReturn(SettlementOutcome.REFUND_REQUIRED);
+        when(bookingSettlementService.settlePaidBooking(BOOKING_ID, new BigDecimal("180000.00"))).thenReturn(SettlementOutcome.REFUND_REQUIRED);
 
         VnpayIpnResponse vnpayIpnResponse = paymentService.processVnpayIpn(ipnParams("00", "18000000"));
 
@@ -177,7 +177,7 @@ class PaymentServiceTest {
         assertEquals("00", vnpayIpnResponse.rspCode());
         assertEquals(PaymentStatus.FAILED, payment.getStatus());
         assertNull(payment.getPaidAt());
-        verify(bookingSettlementService, never()).settlePaidBooking(anyLong());
+        verify(bookingSettlementService, never()).settlePaidBooking(anyLong(), any(BigDecimal.class));
     }
 
     @Test
@@ -234,7 +234,7 @@ class PaymentServiceTest {
 
     @Test
     void simulatorRunsTheRealIpnPathWithASignedCallback() {
-        when(bookingSettlementService.settlePaidBooking(BOOKING_ID)).thenReturn(SettlementOutcome.PAID);
+        when(bookingSettlementService.settlePaidBooking(BOOKING_ID, new BigDecimal("180000.00"))).thenReturn(SettlementOutcome.PAID);
 
         VnpayIpnResponse vnpayIpnResponse = paymentService.simulateGatewayCallback(
                 USER_ID, new SimulatePaymentRequest(TXN_REF, SimulatedPaymentOutcome.SUCCESS));

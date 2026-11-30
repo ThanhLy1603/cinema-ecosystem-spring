@@ -7,8 +7,8 @@ import com.cinema.modules.movie.enums.MovieImportColumn;
 import com.cinema.modules.movie.model.MovieImportCastRow;
 import com.cinema.modules.movie.model.MovieImportContent;
 import com.cinema.modules.movie.model.MovieImportSheetRow;
-import com.cinema.modules.movie.util.ExcelSheets;
-import com.cinema.modules.movie.util.ExcelStyles;
+import com.cinema.common.excel.ExcelSheets;
+import com.cinema.common.excel.ExcelStyles;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.DataValidation;
@@ -78,7 +78,10 @@ public class MovieImportWorkbook {
             "Đạo diễn và diễn viên nhập ở sheet riêng, mỗi người một dòng. Cột Tên phim chọn trong danh sách xổ xuống.",
             "Nghệ sĩ: chọn trong danh sách. Gõ tên chưa có thì hệ thống tạo nghệ sĩ mới, bước xem trước sẽ báo rõ.",
             "Tên nhân vật chỉ điền cho vai trò Diễn viên.",
-            "Phim trùng đường dẫn hoặc trùng tên với phim đã có sẽ được bỏ qua.");
+            "Phim đã có chỉ được cập nhật khi bạn đánh dấu ô cập nhật lúc nhập.",
+            "Phim đã có được nhận theo đường dẫn, nếu để trống đường dẫn thì theo đúng tên phim.",
+            "Khi cập nhật, ô để trống giữ nguyên giá trị cũ.",
+            "Nếu phim có dòng ở sheet Đạo diễn và diễn viên thì danh sách đó thay toàn bộ danh sách cũ.");
 
     public MovieImportContent read(byte[] content) {
         try (InputStream inputStream = new ByteArrayInputStream(content);

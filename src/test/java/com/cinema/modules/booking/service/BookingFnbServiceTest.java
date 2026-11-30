@@ -1,5 +1,8 @@
 package com.cinema.modules.booking.service;
 
+import com.cinema.modules.booking.repository.SeatReservationRepository;
+import com.cinema.modules.showtime.service.interfaces.IShowtimeQueryService;
+import com.cinema.modules.promotion.service.interfaces.IPromotionUsageService;
 import com.cinema.common.exception.AppException;
 import com.cinema.modules.booking.dto.request.BookingFnbLineRequest;
 import com.cinema.modules.booking.dto.request.BookingFnbRequest;
@@ -68,6 +71,15 @@ class BookingFnbServiceTest {
     @Mock
     private PlatformTransactionManager platformTransactionManager;
 
+    @Mock
+    private SeatReservationRepository seatReservationRepository;
+
+    @Mock
+    private IShowtimeQueryService showtimeQueryService;
+
+    @Mock
+    private IPromotionUsageService promotionUsageService;
+
     private final List<BookingFnbDetail> storedBookingFnbDetails = new ArrayList<>();
     private BookingFnbService bookingFnbService;
     private Booking booking;
@@ -81,7 +93,9 @@ class BookingFnbServiceTest {
                 seatHoldService,
                 seatGapChecker,
                 new TransactionTemplate(platformTransactionManager),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                new BookingAmountUpdater(
+                        bookingFnbDetailRepository, seatReservationRepository, showtimeQueryService, promotionUsageService));
         booking = new Booking();
         booking.setId(BOOKING_ID);
         booking.setUserId(USER_ID);

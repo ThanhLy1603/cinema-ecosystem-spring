@@ -8,15 +8,21 @@ import com.cinema.modules.movie.dto.response.MovieImportReportResponse;
 import com.cinema.modules.movie.dto.response.MovieImportRowResponse;
 import com.cinema.modules.movie.dto.response.PersonResponse;
 import com.cinema.modules.movie.entity.Genre;
+import com.cinema.modules.movie.entity.MovieCast;
+import com.cinema.modules.movie.entity.Movie;
+import com.cinema.modules.movie.dto.response.MovieDetailResponse;
+import com.cinema.modules.movie.dto.response.MovieCastResponse;
+import com.cinema.modules.movie.dto.response.GenreResponse;
 import com.cinema.modules.movie.enums.AgeRating;
 import com.cinema.modules.movie.entity.Person;
 import com.cinema.modules.movie.enums.CastRoleType;
 import com.cinema.modules.movie.enums.MovieImportColumn;
-import com.cinema.modules.movie.enums.ImportRowStatus;
+import com.cinema.common.excel.ImportRowStatus;
 import com.cinema.modules.movie.enums.MovieStatus;
 import com.cinema.modules.movie.model.MovieImportSheetRow;
 import com.cinema.modules.movie.repository.GenreRepository;
 import com.cinema.modules.movie.repository.MovieRepository;
+import com.cinema.modules.movie.repository.MovieCastRepository;
 import com.cinema.modules.movie.service.interfaces.IMovieAdminService;
 import com.cinema.modules.movie.repository.PersonRepository;
 import com.cinema.modules.movie.service.interfaces.IPersonAdminService;
@@ -43,6 +49,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -51,11 +58,15 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -84,6 +95,9 @@ class MovieImportServiceTest {
 
     @Mock
     private IPersonAdminService personAdminService;
+
+    @Mock
+    private MovieCastRepository movieCastRepository;
 
     private final MovieImportWorkbook movieImportWorkbook = new MovieImportWorkbook();
     private MovieImportService movieImportService;
@@ -179,7 +193,7 @@ class MovieImportServiceTest {
         when(movieRepository.existsByTitleIgnoreCaseAndDeletedFalse("Lật Mặt")).thenReturn(true);
 
         MovieImportReportResponse movieImportReportResponse = movieImportService.importMovies(
-                workbook(HEADERS, List.of(validRow("Mai"), validRow("MAI"), validRow("Lật Mặt"))));
+                workbook(HEADERS, List.of(validRow("Mai"), validRow("MAI"), validRow("Lật Mặt"))), false);
 
         assertEquals(1, movieImportReportResponse.createdRows());
         assertEquals(2, movieImportReportResponse.duplicateRows());
@@ -190,6 +204,89 @@ class MovieImportServiceTest {
         assertEquals(List.of(3L), movieRequestCaptor.getValue().genreIds());
     }
 
+    private static MovieDetailResponse existingMovieDetail() {
+        return new MovieDetailResponse(
+                8L, "Mai", "mai", null, 120, LocalDate.of(2026, 12, 25), null, AgeRating.C13,
+                "https://cdn/poster.png", null, null, "Mô tả cũ", MovieStatus.NOW_SHOWING,
+                List.of(new GenreResponse(3L, "Hành động", "hanh-dong")),
+                List.of(new MovieCastResponse(11L, "Trấn Thành", null, CastRoleType.DIRECTOR, null)),
+                false);
+    }
+
+    @Test
+    void anExistingMovieIsUpdatedOnlyOnRequestAndKeepsBlankColumns() throws IOException {
+        Movie movie = new Movie();
+        movie.setId(8L);
+        movie.setSlug("mai");
+        when(movieRepository.findByTitleIgnoreCaseAndDeletedFalse("Mai")).thenReturn(List.of(movie));
+        when(movieAdminService.getMovie(8L)).thenReturn(existingMovieDetail());
+        byte[] unchangedContent = workbook(HEADERS, List.of(validRow("Mai")));
+        byte[] changedContent = workbook(
+                HEADERS, List.of(List.of("Mai", "", "", "125", "25/12/2026", "", "c13", "", "")));
+
+        MovieImportReportResponse unchangedReport = movieImportService.previewImport(unchangedContent);
+        MovieImportReportResponse skippedReport = movieImportService.importMovies(changedContent, false);
+
+        assertEquals(1, unchangedReport.duplicateRows());
+        assertEquals(1, skippedReport.duplicateRows());
+        verify(movieAdminService, never()).updateMovie(any(), any());
+
+        MovieImportReportResponse updatedReport = movieImportService.importMovies(changedContent, true);
+
+        assertEquals(1, updatedReport.updatedRows());
+        assertEquals(List.of("Thay đổi: Thời lượng"), updatedReport.rows().getFirst().errors());
+        ArgumentCaptor<MovieRequest> movieRequestCaptor = ArgumentCaptor.forClass(MovieRequest.class);
+        verify(movieAdminService).updateMovie(eq(8L), movieRequestCaptor.capture());
+        MovieRequest movieRequest = movieRequestCaptor.getValue();
+        assertEquals(125, movieRequest.durationMinutes());
+        assertEquals("mai", movieRequest.slug());
+        assertEquals(MovieStatus.NOW_SHOWING, movieRequest.status());
+        assertEquals("Mô tả cũ", movieRequest.description());
+        assertEquals("https://cdn/poster.png", movieRequest.posterUrl());
+        assertEquals(List.of(3L), movieRequest.genreIds());
+        assertEquals(List.of(new MovieCastRequest(11L, CastRoleType.DIRECTOR, null)), movieRequest.casts());
+        verify(movieAdminService, never()).createMovie(any());
+    }
+
+    @Test
+    void anUntouchedMovieExportHasNothingToUpdate() {
+        Genre genre = new Genre();
+        genre.setId(3L);
+        genre.setName("Hành động");
+        genre.setSlug("hanh-dong");
+        Movie movie = new Movie();
+        movie.setId(8L);
+        movie.setTitle("Mai");
+        movie.setSlug("mai");
+        movie.setDurationMinutes(120);
+        movie.setReleaseDate(LocalDate.of(2026, 12, 25));
+        movie.setRated(AgeRating.C13);
+        movie.setStatus(MovieStatus.NOW_SHOWING);
+        movie.setPosterUrl("https://cdn/poster.png");
+        movie.setDescription("Mô tả cũ");
+        movie.setGenres(Set.of(genre));
+        Person person = new Person();
+        person.setId(11L);
+        person.setName("Trấn Thành");
+        MovieCast movieCast = new MovieCast();
+        movieCast.setMovieId(8L);
+        movieCast.setPerson(person);
+        movieCast.setRoleType(CastRoleType.DIRECTOR);
+        when(movieRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(movie));
+        when(movieRepository.findWithGenresByIdIn(anyCollection())).thenReturn(List.of(movie));
+        when(movieCastRepository.findByMovieIdInOrderByIdAsc(anyCollection())).thenReturn(List.of(movieCast));
+        when(movieRepository.findWithGenresBySlugAndDeleted("mai", false)).thenReturn(Optional.of(movie));
+        when(movieAdminService.getMovie(8L)).thenReturn(existingMovieDetail());
+        byte[] content = new MovieExportService(
+                        movieRepository, movieCastRepository, genreRepository, personRepository, new ExportWorkbook())
+                .exportMovies(null, null, null, null, false);
+
+        MovieImportReportResponse movieImportReportResponse = movieImportService.previewImport(content);
+
+        assertEquals(List.of("Đã có phim này, dữ liệu không đổi"), movieImportReportResponse.rows().getFirst().errors());
+        assertEquals(1, movieImportReportResponse.duplicateRows());
+    }
+
     @Test
     void failureOfOneRowDoesNotStopTheOthers() throws IOException {
         when(movieAdminService.createMovie(any()))
@@ -197,7 +294,7 @@ class MovieImportServiceTest {
                 .thenReturn(null);
 
         MovieImportReportResponse movieImportReportResponse =
-                movieImportService.importMovies(workbook(HEADERS, List.of(validRow("Mai"), validRow("Tết"))));
+                movieImportService.importMovies(workbook(HEADERS, List.of(validRow("Mai"), validRow("Tết"))), false);
 
         assertEquals(ImportRowStatus.ERROR, movieImportReportResponse.rows().get(0).rowStatus());
         assertEquals(ImportRowStatus.CREATED, movieImportReportResponse.rows().get(1).rowStatus());
@@ -351,7 +448,7 @@ class MovieImportServiceTest {
         assertEquals(List.of("Phương Anh Đào"), previewReport.rows().getFirst().newPersonNames());
         verify(personAdminService, never()).createPerson(any());
 
-        assertEquals(2, movieImportService.importMovies(content).createdRows());
+        assertEquals(2, movieImportService.importMovies(content, false).createdRows());
         verify(personAdminService).createPerson(new PersonRequest("Phương Anh Đào", null, null));
         ArgumentCaptor<MovieRequest> movieRequestCaptor = ArgumentCaptor.forClass(MovieRequest.class);
         verify(movieAdminService, times(2)).createMovie(movieRequestCaptor.capture());
@@ -371,7 +468,7 @@ class MovieImportServiceTest {
                         List.of("Mai", "Trấn Thành", "Đạo diễn", "Ông Tư"),
                         List.of("Phim lạ", "Trấn Thành", "Đạo diễn")));
 
-        MovieImportReportResponse movieImportReportResponse = movieImportService.importMovies(content);
+        MovieImportReportResponse movieImportReportResponse = movieImportService.importMovies(content, false);
 
         assertEquals(ImportRowStatus.ERROR, movieImportReportResponse.rows().get(0).rowStatus());
         assertEquals(2, movieImportReportResponse.rows().get(0).errors().size());

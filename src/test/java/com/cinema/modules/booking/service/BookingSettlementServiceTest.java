@@ -1,5 +1,11 @@
 package com.cinema.modules.booking.service;
 
+import com.cinema.modules.booking.event.BookingClosedEvent;
+import com.cinema.modules.showtime.service.interfaces.IShowtimeQueryService;
+import com.cinema.modules.promotion.service.interfaces.IPromotionUsageService;
+import com.cinema.modules.promotion.dto.response.AppliedPromotionResponse;
+import com.cinema.modules.showtime.dto.response.ShowtimeInfoResponse;
+import com.cinema.modules.showtime.enums.ShowtimeStatus;
 import com.cinema.common.exception.AppException;
 import com.cinema.modules.booking.dto.message.SeatStateChange;
 import com.cinema.modules.booking.dto.response.PayableBookingResponse;
@@ -51,6 +57,7 @@ class BookingSettlementServiceTest {
     private static final Long BOOKING_ID = 100L;
     private static final Long USER_ID = 5L;
     private static final Long SHOWTIME_ID = 20L;
+    private static final BigDecimal PAID_AMOUNT = new BigDecimal("215000.00");
 
     @Mock
     private BookingRepository bookingRepository;
@@ -73,6 +80,12 @@ class BookingSettlementServiceTest {
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
 
+    @Mock
+    private IShowtimeQueryService showtimeQueryService;
+
+    @Mock
+    private IPromotionUsageService promotionUsageService;
+
     private BookingSettlementService bookingSettlementService;
     private Booking booking;
 
@@ -88,7 +101,10 @@ class BookingSettlementServiceTest {
                 new TicketCodeGenerator(),
                 seatStatusBroadcaster,
                 applicationEventPublisher,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                new BookingAmountUpdater(
+                        bookingFnbDetailRepository, seatReservationRepository, showtimeQueryService, promotionUsageService),
+                promotionUsageService);
         booking = new Booking();
         booking.setId(BOOKING_ID);
         booking.setBookingCode("BK123");
@@ -122,7 +138,7 @@ class BookingSettlementServiceTest {
         when(seatReservationRepository.findByBookingIdOrderBySeatId(BOOKING_ID)).thenReturn(List.of(
                 reservation(11L, SeatReservationStatus.HELD, "90000"), reservation(12L, SeatReservationStatus.HELD, "100000")));
 
-        SettlementOutcome settlementOutcome = bookingSettlementService.settlePaidBooking(BOOKING_ID);
+        SettlementOutcome settlementOutcome = bookingSettlementService.settlePaidBooking(BOOKING_ID, PAID_AMOUNT);
 
         assertEquals(SettlementOutcome.PAID, settlementOutcome);
         assertEquals(BookingStatus.PAID, booking.getStatus());
@@ -189,7 +205,7 @@ class BookingSettlementServiceTest {
     void settlingAnAlreadyPaidBookingDoesNothingSoNoSecondSetOfTicketsOrPointsIsIssued() {
         booking.setStatus(BookingStatus.PAID);
 
-        SettlementOutcome settlementOutcome = bookingSettlementService.settlePaidBooking(BOOKING_ID);
+        SettlementOutcome settlementOutcome = bookingSettlementService.settlePaidBooking(BOOKING_ID, PAID_AMOUNT);
 
         assertEquals(SettlementOutcome.ALREADY_PAID, settlementOutcome);
         assertEquals(null, booking.getQrCode());
@@ -202,19 +218,50 @@ class BookingSettlementServiceTest {
     void paymentAfterTheBookingExpiredAndSeatsWereFreedNeedsARefundAndIssuesNoTicket() {
         booking.setStatus(BookingStatus.EXPIRED);
 
-        SettlementOutcome settlementOutcome = bookingSettlementService.settlePaidBooking(BOOKING_ID);
+        SettlementOutcome settlementOutcome = bookingSettlementService.settlePaidBooking(BOOKING_ID, PAID_AMOUNT);
 
         assertEquals(SettlementOutcome.REFUND_REQUIRED, settlementOutcome);
         assertEquals(BookingStatus.REFUND_REQUIRED, booking.getStatus());
         verify(ticketRepository, never()).saveAll(any());
-        verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
+        verify(applicationEventPublisher).publishEvent(new BookingClosedEvent(BOOKING_ID));
+    }
+
+    @Test
+    void paymentThatNoLongerMatchesTheOrderAmountNeedsARefundAndIssuesNoTicket() {
+        booking.setFinalAmount(new BigDecimal("250000"));
+
+        SettlementOutcome settlementOutcome = bookingSettlementService.settlePaidBooking(BOOKING_ID, PAID_AMOUNT);
+
+        assertEquals(SettlementOutcome.REFUND_REQUIRED, settlementOutcome);
+        assertEquals(BookingStatus.REFUND_REQUIRED, booking.getStatus());
+        verify(ticketRepository, never()).saveAll(any());
+        verify(applicationEventPublisher).publishEvent(new BookingClosedEvent(BOOKING_ID));
+    }
+
+    @Test
+    void payableBookingIsBlockedWhenTheAppliedCodeNoLongerQualifies() {
+        when(bookingRepository.findByUserIdAndStatusForUpdate(USER_ID, BookingStatus.PENDING))
+                .thenReturn(Optional.of(booking));
+        when(seatReservationRepository.findByBookingIdOrderBySeatId(BOOKING_ID))
+                .thenReturn(List.of(reservation(11L, SeatReservationStatus.HELD, "215000")));
+        when(promotionUsageService.hasActiveUsage(BOOKING_ID)).thenReturn(true);
+        when(showtimeQueryService.findShowtimeInfo(SHOWTIME_ID)).thenReturn(Optional.of(new ShowtimeInfoResponse(
+                SHOWTIME_ID, 1L, 10L, NOW.plusSeconds(3600), NOW.plusSeconds(10800), new BigDecimal("90000"),
+                ShowtimeStatus.ACTIVE)));
+        when(promotionUsageService.findApplied(any())).thenReturn(Optional.of(
+                new AppliedPromotionResponse("SALE", "Sale", BigDecimal.ZERO, "Mã giảm giá đã ngừng áp dụng")));
+
+        AppException appException = assertThrows(
+                AppException.class, () -> bookingSettlementService.requirePayableBooking(USER_ID));
+
+        assertEquals("PROMOTION_NOT_ELIGIBLE", appException.getErrorCode());
     }
 
     @Test
     void pendingBookingWhoseSeatsDisappearedNeedsARefund() {
         when(seatReservationRepository.findByBookingIdOrderBySeatId(BOOKING_ID)).thenReturn(List.of());
 
-        assertEquals(SettlementOutcome.REFUND_REQUIRED, bookingSettlementService.settlePaidBooking(BOOKING_ID));
+        assertEquals(SettlementOutcome.REFUND_REQUIRED, bookingSettlementService.settlePaidBooking(BOOKING_ID, PAID_AMOUNT));
         assertEquals(BookingStatus.REFUND_REQUIRED, booking.getStatus());
         verify(ticketRepository, never()).saveAll(any());
     }
@@ -223,7 +270,7 @@ class BookingSettlementServiceTest {
     void refundRequiredStaysRefundRequiredOnRepeatedCallbacks() {
         booking.setStatus(BookingStatus.REFUND_REQUIRED);
 
-        assertEquals(SettlementOutcome.REFUND_REQUIRED, bookingSettlementService.settlePaidBooking(BOOKING_ID));
+        assertEquals(SettlementOutcome.REFUND_REQUIRED, bookingSettlementService.settlePaidBooking(BOOKING_ID, PAID_AMOUNT));
         verify(bookingRepository, never()).save(any(Booking.class));
     }
 
@@ -234,7 +281,7 @@ class BookingSettlementServiceTest {
         when(seatReservationRepository.findByBookingIdOrderBySeatId(BOOKING_ID)).thenReturn(List.of(
                 reservation(11L, SeatReservationStatus.HELD, null), reservation(12L, SeatReservationStatus.HELD, null)));
 
-        bookingSettlementService.settlePaidBooking(BOOKING_ID);
+        bookingSettlementService.settlePaidBooking(BOOKING_ID, PAID_AMOUNT);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<Ticket>> ticketsCaptor = ArgumentCaptor.forClass(List.class);
