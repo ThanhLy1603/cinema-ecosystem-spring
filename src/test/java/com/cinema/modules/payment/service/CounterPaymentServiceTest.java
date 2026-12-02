@@ -90,7 +90,7 @@ class CounterPaymentServiceTest {
                 auditLogService,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         lenient().when(bookingSettlementService.requirePayableBooking(STAFF_USER_ID)).thenReturn(
-                new PayableBookingResponse(BOOKING_ID, "BK123", CINEMA_ID, new BigDecimal("180000.00"), NOW.plusSeconds(600)));
+                new PayableBookingResponse(BOOKING_ID, "BK123", CINEMA_ID, new BigDecimal("180000.00"), NOW.plusSeconds(600), null, null));
         lenient().when(bookingSettlementService.settleCounterBooking(anyLong(), any(), anyLong()))
                 .thenReturn(SettlementOutcome.PAID);
         lenient().when(userQueryService.findContact(STAFF_USER_ID))
@@ -223,6 +223,6 @@ class CounterPaymentServiceTest {
         return new BookingDetailResponse(
                 BOOKING_ID, "BK123", BookingStatus.PAID, NOW, null, NOW, showtime, List.of(), List.of(),
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("180000"),
-                new BigDecimal("180000"), List.of(), null);
+                new BigDecimal("180000"), List.of(), null, 0, BigDecimal.ZERO);
     }
 }

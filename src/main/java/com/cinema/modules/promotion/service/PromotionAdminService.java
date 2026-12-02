@@ -10,8 +10,10 @@ import com.cinema.modules.promotion.dto.request.PromotionRequest;
 import com.cinema.modules.promotion.dto.response.AdminPromotionResponse;
 import com.cinema.modules.promotion.entity.Promotion;
 import com.cinema.modules.promotion.enums.DiscountType;
+import com.cinema.modules.promotion.enums.PromotionApplicationMode;
 import com.cinema.modules.promotion.enums.PromotionState;
 import com.cinema.modules.promotion.enums.PromotionStatus;
+import com.cinema.modules.promotion.enums.PromotionVisibility;
 import com.cinema.modules.promotion.model.PromotionConditions;
 import com.cinema.modules.promotion.repository.PromotionRepository;
 import com.cinema.modules.promotion.service.interfaces.IPromotionAdminService;
@@ -166,6 +168,9 @@ public class PromotionAdminService implements IPromotionAdminService {
                 : null);
         promotion.setMinOrderAmount(Objects.requireNonNullElse(promotionRequest.minOrderAmount(), BigDecimal.ZERO));
         promotion.setApplyScope(promotionRequest.applyScope());
+        promotion.setApplicationMode(Objects.requireNonNullElse(
+                promotionRequest.applicationMode(), promotion.getApplicationMode()));
+        promotion.setVisibility(Objects.requireNonNullElse(promotionRequest.visibility(), promotion.getVisibility()));
         promotion.setStartDate(promotionRequest.startDate());
         promotion.setEndDate(promotionRequest.endDate());
         promotion.setUsageLimit(promotionRequest.usageLimit());
@@ -209,7 +214,9 @@ public class PromotionAdminService implements IPromotionAdminService {
                 promotionConditions.hasUnsupportedCondition(),
                 promotion.getStatus(),
                 resolveState(promotion, now),
-                promotion.getThumbnailUrl());
+                promotion.getThumbnailUrl(),
+                promotion.getApplicationMode(),
+                promotion.getVisibility());
     }
 
     private PromotionState resolveState(Promotion promotion, Instant now) {
@@ -231,7 +238,11 @@ public class PromotionAdminService implements IPromotionAdminService {
                 : "giảm " + VndFormatter.format(promotion.getDiscountValue());
         return promotion.getCode() + ": " + discount + ", từ "
                 + DATE_FORMATTER.format(BusinessZone.toLocalDate(promotion.getStartDate())) + " đến "
-                + DATE_FORMATTER.format(BusinessZone.toLocalDate(promotion.getEndDate()));
+                + DATE_FORMATTER.format(BusinessZone.toLocalDate(promotion.getEndDate()))
+                + ", " + (promotion.getApplicationMode() == PromotionApplicationMode.CODE
+                        ? "nhập mã" : "tự áp dụng")
+                + ", " + (promotion.getVisibility() == PromotionVisibility.PUBLIC
+                        ? "công khai" : "riêng tư");
     }
 
     private void record(AuditAction auditAction, Long promotionId, String detail) {

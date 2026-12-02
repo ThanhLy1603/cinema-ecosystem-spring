@@ -70,7 +70,7 @@ class TicketMailServiceTest {
                 new BigDecimal("90000"), new BigDecimal("70000"), BigDecimal.ZERO, new BigDecimal("160000"),
                 new BigDecimal("160000"),
                 List.of(new BookingTicketResponse(1L, "TKABC234", 11L, "A7", new BigDecimal("90000"), false, null)),
-                new QrCodeGenerator().toPngDataUrl("QRTESTCODE", 100));
+                new QrCodeGenerator().toPngDataUrl("QRTESTCODE", 100), 0, BigDecimal.ZERO);
     }
 
     @Test

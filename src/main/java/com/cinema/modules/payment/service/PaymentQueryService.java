@@ -22,7 +22,9 @@ public class PaymentQueryService implements IPaymentQueryService {
     @Transactional(readOnly = true)
     @Override
     public Optional<PaymentMethod> findSuccessfulPaymentMethod(Long bookingId) {
-        return paymentRepository.findFirstByBookingIdAndStatusOrderByIdDesc(bookingId, PaymentStatus.SUCCESS)
+        return paymentRepository.findByBookingIdAndStatusOrderByIdDesc(bookingId, PaymentStatus.SUCCESS).stream()
+                .filter(payment -> !payment.isRefundRequired())
+                .findFirst()
                 .map(Payment::getPaymentMethod);
     }
 }

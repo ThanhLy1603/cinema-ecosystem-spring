@@ -144,7 +144,9 @@ public class BookingDetailService implements IBookingDetailService {
                 bookingTicketResponses,
                 booking.getStatus() == BookingStatus.PAID && booking.getQrCode() != null
                         ? qrCodeGenerator.toPngDataUrl(booking.getQrCode(), QrCodeGenerator.DEFAULT_SIZE)
-                        : null));
+                        : null,
+                booking.getRedeemedPoints(),
+                booking.getPointsDiscountAmount()));
     }
 
     private Optional<BookingShowtimeResponse> toBookingShowtime(Long showtimeId) {

@@ -2,9 +2,11 @@ package com.cinema.modules.promotion.dto.response;
 
 import com.cinema.modules.auth.enums.MembershipTier;
 import com.cinema.modules.promotion.enums.DiscountType;
+import com.cinema.modules.promotion.enums.PromotionApplicationMode;
 import com.cinema.modules.promotion.enums.PromotionScope;
 import com.cinema.modules.promotion.enums.PromotionState;
 import com.cinema.modules.promotion.enums.PromotionStatus;
+import com.cinema.modules.promotion.enums.PromotionVisibility;
 
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
@@ -32,5 +34,7 @@ public record AdminPromotionResponse(
         boolean hasUnsupportedCondition,
         PromotionStatus status,
         PromotionState state,
-        String thumbnailUrl) {
+        String thumbnailUrl,
+        PromotionApplicationMode applicationMode,
+        PromotionVisibility visibility) {
 }

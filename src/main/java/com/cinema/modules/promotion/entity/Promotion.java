@@ -2,8 +2,10 @@ package com.cinema.modules.promotion.entity;
 
 import com.cinema.common.entity.BaseEntity;
 import com.cinema.modules.promotion.enums.DiscountType;
+import com.cinema.modules.promotion.enums.PromotionApplicationMode;
 import com.cinema.modules.promotion.enums.PromotionScope;
 import com.cinema.modules.promotion.enums.PromotionStatus;
+import com.cinema.modules.promotion.enums.PromotionVisibility;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -15,6 +17,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -26,6 +29,7 @@ import java.util.Map;
 @Setter
 @NoArgsConstructor
 @Entity
+@DynamicUpdate
 @Table(name = "promotions")
 public class Promotion extends BaseEntity {
 
@@ -58,6 +62,14 @@ public class Promotion extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "apply_scope", nullable = false, length = 20)
     private PromotionScope applyScope = PromotionScope.ORDER;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "application_mode", nullable = false, length = 20)
+    private PromotionApplicationMode applicationMode = PromotionApplicationMode.CODE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "visibility", nullable = false, length = 20)
+    private PromotionVisibility visibility = PromotionVisibility.PUBLIC;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "conditions", columnDefinition = "jsonb")

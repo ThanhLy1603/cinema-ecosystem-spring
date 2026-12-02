@@ -263,6 +263,6 @@ class BookingExceptionServiceTest {
                 new BigDecimal("180000"),
                 List.of(new BookingTicketResponse(
                         1L, "T1", 7L, "A1", new BigDecimal("130000"), ticketCheckedIn, ticketCheckedIn ? NOW : null)),
-                null);
+                null, 0, BigDecimal.ZERO);
     }
 }

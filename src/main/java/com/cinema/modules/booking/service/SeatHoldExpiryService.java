@@ -3,7 +3,7 @@ package com.cinema.modules.booking.service;
 import com.cinema.modules.booking.dto.message.SeatStateChange;
 import com.cinema.modules.booking.entity.Booking;
 import com.cinema.modules.booking.entity.SeatReservation;
-import com.cinema.modules.booking.event.BookingClosedEvent;
+import com.cinema.modules.booking.event.BookingsExpiredEvent;
 import com.cinema.modules.booking.enums.BookingStatus;
 import com.cinema.modules.booking.enums.SeatAvailability;
 import com.cinema.modules.booking.enums.SeatReservationStatus;
@@ -90,8 +90,10 @@ public class SeatHoldExpiryService implements ISeatHoldExpiryService {
             booking.setStatus(BookingStatus.EXPIRED);
         }
         bookingRepository.saveAll(overdueBookings);
-        overdueBookings.forEach(
-                booking -> applicationEventPublisher.publishEvent(new BookingClosedEvent(booking.getId())));
+        if (!overdueBookings.isEmpty()) {
+            applicationEventPublisher.publishEvent(
+                    new BookingsExpiredEvent(overdueBookings.stream().map(Booking::getId).toList()));
+        }
         return releasedSeatReservations;
     }
 

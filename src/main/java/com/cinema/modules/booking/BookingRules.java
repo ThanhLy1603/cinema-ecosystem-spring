@@ -1,5 +1,9 @@
 package com.cinema.modules.booking;
 
+import com.cinema.common.exception.AppException;
+import com.cinema.modules.booking.entity.Booking;
+import org.springframework.http.HttpStatus;
+
 import java.time.Duration;
 
 public final class BookingRules {
@@ -10,5 +14,13 @@ public final class BookingRules {
     public static final int MAX_FNB_LINES_PER_BOOKING = 40;
 
     private BookingRules() {
+    }
+
+    public static void requireEditable(Booking booking) {
+        if (booking.getOnlinePaymentReference() != null) {
+            throw new AppException(
+                    "Đơn đang thanh toán. Vui lòng hoàn tất hoặc hủy đơn trước khi thay đổi.",
+                    HttpStatus.CONFLICT, "PAYMENT_IN_PROGRESS");
+        }
     }
 }

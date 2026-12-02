@@ -57,6 +57,24 @@ public class Booking extends BaseEntity {
     @Column(name = "expires_at")
     private Instant expiresAt;
 
+    @Column(name = "entered_promotion_code", length = 50)
+    private String enteredPromotionCode;
+
+    @Column(name = "requested_points", nullable = false)
+    private int requestedPoints;
+
+    @Column(name = "redeemed_points", nullable = false)
+    private int redeemedPoints;
+
+    @Column(name = "points_discount_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal pointsDiscountAmount = BigDecimal.ZERO;
+
+    @Column(name = "online_payment_reference", length = 100)
+    private String onlinePaymentReference;
+
+    @Column(name = "online_payment_expires_at")
+    private Instant onlinePaymentExpiresAt;
+
     @Column(name = "qr_code", length = 100)
     private String qrCode;
 

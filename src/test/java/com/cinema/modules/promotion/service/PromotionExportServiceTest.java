@@ -10,9 +10,11 @@ import com.cinema.modules.cinema.service.interfaces.ICinemaQueryService;
 import com.cinema.modules.media.service.interfaces.IMediaStorageService;
 import com.cinema.modules.promotion.dto.response.AdminPromotionResponse;
 import com.cinema.modules.promotion.enums.DiscountType;
+import com.cinema.modules.promotion.enums.PromotionApplicationMode;
 import com.cinema.modules.promotion.enums.PromotionScope;
 import com.cinema.modules.promotion.enums.PromotionState;
 import com.cinema.modules.promotion.enums.PromotionStatus;
+import com.cinema.modules.promotion.enums.PromotionVisibility;
 import com.cinema.modules.promotion.service.interfaces.IPromotionAdminService;
 import jakarta.validation.Validation;
 import org.apache.poi.ss.usermodel.Row;
@@ -88,7 +90,9 @@ class PromotionExportServiceTest {
                 false,
                 PromotionStatus.ACTIVE,
                 state,
-                "https://example.com/anh.png");
+                "https://example.com/anh.png",
+                PromotionApplicationMode.AUTOMATIC,
+                PromotionVisibility.PRIVATE);
     }
 
     @Test
@@ -125,7 +129,8 @@ class PromotionExportServiceTest {
         assertEquals(1, sheetImportRows.size());
         assertEquals(
                 List.of("THUBA", "Thứ Ba", "Phần trăm", "10", "Tiền vé", "01/12/2026", "31/12/2026", "50000", "",
-                        "2", "100", "1", "T3; CN", "Gold; Diamond", "Rạp A", "https://example.com/anh.png", ""),
+                        "2", "100", "1", "T3; CN", "Gold; Diamond", "Rạp A", "https://example.com/anh.png", "",
+                        "Tự áp dụng", "Riêng tư"),
                 sheetImportRows.getFirst().values());
     }
 

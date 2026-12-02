@@ -10,6 +10,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.Instant;
+
 @Getter
 @Setter
 @NoArgsConstructor
@@ -29,4 +31,13 @@ public class MovieReview {
 
     @Column(name = "rating", nullable = false)
     private int rating;
+
+    @Column(name = "content", columnDefinition = "text")
+    private String content;
+
+    @Column(name = "is_verified_buyer")
+    private Boolean verifiedBuyer;
+
+    @Column(name = "created_at")
+    private Instant createdAt;
 }

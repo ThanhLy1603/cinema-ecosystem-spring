@@ -22,7 +22,9 @@ import com.cinema.modules.promotion.dto.request.PromotionRequest;
 import com.cinema.modules.promotion.dto.request.PromotionThumbnailRequest;
 import com.cinema.modules.promotion.dto.response.AdminPromotionResponse;
 import com.cinema.modules.promotion.enums.DiscountType;
+import com.cinema.modules.promotion.enums.PromotionApplicationMode;
 import com.cinema.modules.promotion.enums.PromotionScope;
+import com.cinema.modules.promotion.enums.PromotionVisibility;
 import com.cinema.modules.promotion.service.interfaces.IPromotionAdminService;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
@@ -54,10 +56,14 @@ public class PromotionImportDefinition implements SheetImportDefinition {
     private static final String TYPE_LIST = "Loại giảm";
     private static final String SCOPE_LIST = "Trừ vào";
     private static final String CINEMA_LIST = "Cụm rạp";
+    private static final String APPLICATION_MODE_LIST = "Cách áp dụng";
+    private static final String VISIBILITY_LIST = "Hiển thị";
     private static final Pattern WHOLE_PERCENT = Pattern.compile("\\d{1,3}");
     private static final LocalTime END_OF_DAY = LocalTime.of(23, 59, 59);
     private static final int THUMBNAIL_URL_COLUMN = 15;
     private static final int PICTURE_COLUMN = 16;
+    private static final int APPLICATION_MODE_COLUMN = 17;
+    private static final int VISIBILITY_COLUMN = 18;
     private static final String UNCHANGED_REASON = "Mã đã có, dữ liệu không đổi";
     private static final String CHANGE_PREFIX = "Thay đổi: ";
     private static final String UNSUPPORTED_CONDITION_ERROR =
@@ -67,6 +73,10 @@ public class PromotionImportDefinition implements SheetImportDefinition {
             "Phần trăm", DiscountType.PERCENT, "Số tiền", DiscountType.FIXED_AMOUNT);
     static final Map<String, PromotionScope> SCOPES = ordered(
             "Cả đơn", PromotionScope.ORDER, "Tiền vé", PromotionScope.TICKET, "Bắp nước", PromotionScope.FNB);
+    static final Map<String, PromotionApplicationMode> APPLICATION_MODES = ordered(
+            "Nhập mã", PromotionApplicationMode.CODE, "Tự áp dụng", PromotionApplicationMode.AUTOMATIC);
+    static final Map<String, PromotionVisibility> VISIBILITIES = ordered(
+            "Công khai", PromotionVisibility.PUBLIC, "Riêng tư", PromotionVisibility.PRIVATE);
     static final Map<String, MembershipTier> TIERS = ordered(
             "Star", MembershipTier.STAR, "Gold", MembershipTier.GOLD, "Diamond", MembershipTier.DIAMOND);
     static final Map<String, DayOfWeek> DAYS = days();
@@ -97,15 +107,21 @@ public class PromotionImportDefinition implements SheetImportDefinition {
                         new SheetImportColumn("Hạng thành viên", false, 20),
                         new SheetImportColumn("Cụm rạp", false, 36),
                         new SheetImportColumn("Đường dẫn ảnh", false, 40),
-                        SheetImportColumn.pictures("Ảnh chèn", 30)),
+                        SheetImportColumn.pictures("Ảnh chèn", 30),
+                        new SheetImportColumn(APPLICATION_MODE_LIST, false, 18, APPLICATION_MODE_LIST),
+                        new SheetImportColumn(VISIBILITY_LIST, false, 18, VISIBILITY_LIST)),
                 List.of(
                         List.of(ExcelSheets.SAMPLE_PREFIX + " THUBA10", "Thứ Ba vui vẻ", "Phần trăm", "10", "Tiền vé",
-                                "01/12/2026", "31/12/2026", "50000", "100000", "2", "100", "1", "T3", "Gold", "", "", ""),
+                                "01/12/2026", "31/12/2026", "50000", "100000", "2", "100", "1", "T3", "Gold", "", "", "",
+                                "Nhập mã", "Công khai"),
                         List.of(ExcelSheets.SAMPLE_PREFIX + " GIAM30K", "Giảm 30 nghìn", "Số tiền", "30000", "Cả đơn",
-                                "01/12/2026", "31/01/2027", "", "", "", "", "", "T7; CN", "", "", "", "")),
+                                "01/12/2026", "31/01/2027", "", "", "", "", "", "T7; CN", "", "", "", "",
+                                "Nhập mã", "Riêng tư")),
                 List.of(
                         new SheetReferenceList(TYPE_LIST, List.copyOf(TYPES.keySet())),
                         new SheetReferenceList(SCOPE_LIST, List.copyOf(SCOPES.keySet())),
+                        new SheetReferenceList(APPLICATION_MODE_LIST, List.copyOf(APPLICATION_MODES.keySet())),
+                        new SheetReferenceList(VISIBILITY_LIST, List.copyOf(VISIBILITIES.keySet())),
                         new SheetReferenceList(CINEMA_LIST, cinemas().stream().map(CinemaOptionResponse::name).toList()),
                         new SheetReferenceList("Mã đang có", List.copyOf(existingCodes()))),
                 List.of(
@@ -121,7 +137,8 @@ public class PromotionImportDefinition implements SheetImportDefinition {
                         "hoặc dùng Chèn, Ảnh, Đặt trên ô rồi kéo ảnh vào ô Ảnh chèn cùng dòng. Chỉ nhận PNG và JPG.",
                         "Không dùng kiểu Đặt trong ô. Nếu có cả hai thì hệ thống dùng ảnh chèn. Cả tệp tối đa 10 MB.",
                         "Mã đã có chỉ được cập nhật khi bạn đánh dấu ô cập nhật lúc nhập.",
-                        "Khi cập nhật, ô để trống sẽ xóa giá trị cũ. Riêng ảnh để trống thì giữ ảnh cũ.",
+                        "Mã mới mặc định là Nhập mã và Công khai khi bỏ trống hai cột cấu hình tương ứng.",
+                        "Khi cập nhật, ô trống giữ nguyên ảnh, cách áp dụng và hiển thị. Các ô tùy chọn khác sẽ bị xóa.",
                         "Dòng bắt đầu bằng [Mẫu] chỉ để tham khảo."),
                 "mau-nhap-ma-khuyen-mai.xlsx");
     }
@@ -282,6 +299,14 @@ public class PromotionImportDefinition implements SheetImportDefinition {
         addWhen(changedFields,
                 existingAdminPromotionResponse.applyScope() != promotionRequest.applyScope(), "Trừ vào");
         addWhen(changedFields,
+                promotionRequest.applicationMode() != null
+                        && existingAdminPromotionResponse.applicationMode() != promotionRequest.applicationMode(),
+                APPLICATION_MODE_LIST);
+        addWhen(changedFields,
+                promotionRequest.visibility() != null
+                        && existingAdminPromotionResponse.visibility() != promotionRequest.visibility(),
+                VISIBILITY_LIST);
+        addWhen(changedFields,
                 !isSameDate(existingAdminPromotionResponse.startDate(), promotionRequest.startDate()), "Từ ngày");
         addWhen(changedFields,
                 !isSameDate(existingAdminPromotionResponse.endDate(), promotionRequest.endDate()), "Đến ngày");
@@ -358,7 +383,9 @@ public class PromotionImportDefinition implements SheetImportDefinition {
                 promotionRequest.allowedCinemaIds(),
                 promotionRequest.targetTiers(),
                 promotionRequest.maxUsesPerUser(),
-                thumbnailUrl);
+                thumbnailUrl,
+                promotionRequest.applicationMode(),
+                promotionRequest.visibility());
     }
 
     private void validatePictures(SheetImportRow sheetImportRow, List<String> errors) {
@@ -412,7 +439,14 @@ public class PromotionImportDefinition implements SheetImportDefinition {
                 parseCinemaIds(sheetImportRow.value(14), existingAdminPromotionResponse, errors),
                 parseChoices(sheetImportRow.value(13).replace(",", ";"), TIERS, "Hạng thành viên", errors),
                 SheetValues.parseCount(sheetImportRow.value(11), "Lượt mỗi khách", errors),
-                thumbnailUrl);
+                thumbnailUrl,
+                parseOptionalChoice(sheetImportRow.value(APPLICATION_MODE_COLUMN), APPLICATION_MODES,
+                        APPLICATION_MODE_LIST, errors),
+                parseOptionalChoice(sheetImportRow.value(VISIBILITY_COLUMN), VISIBILITIES, VISIBILITY_LIST, errors));
+    }
+
+    private static <T> T parseOptionalChoice(String value, Map<String, T> choices, String label, List<String> errors) {
+        return value.isEmpty() ? null : SheetValues.parseChoice(value, choices, label, errors);
     }
 
     private static BigDecimal parseDiscountValue(String value, DiscountType discountType, List<String> errors) {

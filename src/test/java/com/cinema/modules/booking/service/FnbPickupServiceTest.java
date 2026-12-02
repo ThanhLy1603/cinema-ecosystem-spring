@@ -462,6 +462,6 @@ class FnbPickupServiceTest {
         return new BookingDetailResponse(
                 BOOKING_ID, booking.getBookingCode(), booking.getStatus(), NOW, null, NOW, showtime, List.of(),
                 List.of(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
-                List.of(), null);
+                List.of(), null, 0, BigDecimal.ZERO);
     }
 }

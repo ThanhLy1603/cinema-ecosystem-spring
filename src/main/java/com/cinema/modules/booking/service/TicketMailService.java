@@ -137,8 +137,14 @@ public class TicketMailService implements ITicketMailService {
             appendRow(html, bookingFnbLineResponse.quantity() + " × " + bookingFnbLineResponse.name(),
                     formatVnd(bookingFnbLineResponse.lineAmount()));
         }
-        if (bookingDetailResponse.discountAmount().signum() > 0) {
-            appendRow(html, "Giảm giá", "-" + formatVnd(bookingDetailResponse.discountAmount()));
+        BigDecimal promotionDiscountAmount =
+                bookingDetailResponse.discountAmount().subtract(bookingDetailResponse.pointsDiscountAmount());
+        if (promotionDiscountAmount.signum() > 0) {
+            appendRow(html, "Giảm giá", "-" + formatVnd(promotionDiscountAmount));
+        }
+        if (bookingDetailResponse.pointsDiscountAmount().signum() > 0) {
+            appendRow(html, "Đổi " + bookingDetailResponse.redeemedPoints() + " điểm",
+                    "-" + formatVnd(bookingDetailResponse.pointsDiscountAmount()));
         }
         appendRow(html, "Tổng thanh toán", formatVnd(bookingDetailResponse.finalAmount()));
         html.append("</table>");

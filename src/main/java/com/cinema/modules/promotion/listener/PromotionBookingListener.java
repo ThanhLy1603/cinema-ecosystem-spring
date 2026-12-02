@@ -3,6 +3,7 @@ package com.cinema.modules.promotion.listener;
 import com.cinema.modules.booking.event.BookingClosedEvent;
 import com.cinema.modules.booking.event.BookingPaidEvent;
 import com.cinema.modules.booking.event.BookingRefundedEvent;
+import com.cinema.modules.booking.event.BookingsExpiredEvent;
 import com.cinema.modules.promotion.service.interfaces.IPromotionUsageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
@@ -27,5 +28,10 @@ public class PromotionBookingListener {
     @EventListener
     public void onBookingClosed(BookingClosedEvent bookingClosedEvent) {
         promotionUsageService.release(bookingClosedEvent.bookingId());
+    }
+
+    @EventListener
+    public void onBookingsExpired(BookingsExpiredEvent bookingsExpiredEvent) {
+        promotionUsageService.releaseExpiredBookings(bookingsExpiredEvent.bookingIds());
     }
 }

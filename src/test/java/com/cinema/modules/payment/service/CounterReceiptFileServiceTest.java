@@ -153,6 +153,6 @@ class CounterReceiptFileServiceTest {
                         new BookingTicketResponse(2L, "T2", 2L, "A2", new BigDecimal("90000"), false, null),
                         new BookingTicketResponse(3L, "T3", 3L, "B1", new BigDecimal("90000"), false, null),
                         new BookingTicketResponse(4L, "T4", 4L, "B2", new BigDecimal("90000"), false, null)),
-                null);
+                null, 0, BigDecimal.ZERO);
     }
 }

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -25,24 +26,26 @@ public class BookingPromotionController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<BookingPromotionResponse>> getAppliedPromotion(
-            @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+            @AuthenticationPrincipal AuthenticatedUser authenticatedUser, @RequestParam(required = false) Long bookingId) {
         return ResponseEntity.ok(
-                ApiResponse.success(bookingPromotionService.getAppliedPromotion(authenticatedUser.userId())));
+                ApiResponse.success(bookingPromotionService.getAppliedPromotion(authenticatedUser.userId(), bookingId)));
     }
 
     @PutMapping
     public ResponseEntity<ApiResponse<BookingPromotionResponse>> applyPromotion(
             @AuthenticationPrincipal AuthenticatedUser authenticatedUser,
+            @RequestParam(required = false) Long bookingId,
             @Valid @RequestBody BookingPromotionRequest bookingPromotionRequest) {
         return ResponseEntity.ok(ApiResponse.success(
-                "Áp dụng mã giảm giá thành công",
-                bookingPromotionService.applyPromotion(authenticatedUser.userId(), bookingPromotionRequest.code())));
+                "Đã xét mã giảm giá",
+                bookingPromotionService.applyPromotion(
+                        authenticatedUser.userId(), bookingId, bookingPromotionRequest.code())));
     }
 
     @DeleteMapping
     public ResponseEntity<ApiResponse<BookingPromotionResponse>> removePromotion(
-            @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+            @AuthenticationPrincipal AuthenticatedUser authenticatedUser, @RequestParam(required = false) Long bookingId) {
         return ResponseEntity.ok(ApiResponse.success(
-                "Đã gỡ mã giảm giá", bookingPromotionService.removePromotion(authenticatedUser.userId())));
+                "Đã gỡ mã giảm giá", bookingPromotionService.removePromotion(authenticatedUser.userId(), bookingId)));
     }
 }

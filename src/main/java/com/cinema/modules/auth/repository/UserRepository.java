@@ -1,6 +1,7 @@
 package com.cinema.modules.auth.repository;
 
 import com.cinema.modules.auth.entity.User;
+import com.cinema.modules.auth.enums.MembershipTier;
 import com.cinema.modules.auth.enums.UserStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -28,6 +29,9 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
 
     Optional<User> findByPhone(String phone);
 
+    @Query("select user.id as id, user.fullName as fullName from User user where user.id in :userIds")
+    List<UserDisplayName> findDisplayNamesByIdIn(@Param("userIds") Collection<Long> userIds);
+
     boolean existsByEmail(String email);
 
     boolean existsByPhone(String phone);
@@ -44,6 +48,27 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     @Query("update User user set user.loyaltyPoints = user.loyaltyPoints + :points where user.id = :userId")
     int addLoyaltyPoints(@Param("userId") Long userId, @Param("points") int points);
 
+    @Modifying(flushAutomatically = true)
+    @Query("update User user set user.loyaltyPoints = user.loyaltyPoints - :points "
+            + "where user.id = :userId and user.loyaltyPoints >= :points")
+    int redeemLoyaltyPoints(@Param("userId") Long userId, @Param("points") int points);
+
     @Query("select user.loyaltyPoints from User user where user.id = :userId")
     Optional<Integer> findLoyaltyPointsById(@Param("userId") Long userId);
+
+    @Query(value = "select id from users where id = :userId for update", nativeQuery = true)
+    Optional<Long> lockById(@Param("userId") Long userId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update User user set user.tier = :tier where user.id = :userId and user.tier <> :tier")
+    int updateTier(@Param("userId") Long userId, @Param("tier") MembershipTier membershipTier);
+
+    @Query("select user.id from User user where user.tier <> :tier")
+    List<Long> findIdsByTierNot(@Param("tier") MembershipTier membershipTier);
+
+    interface UserDisplayName {
+        Long getId();
+
+        String getFullName();
+    }
 }

@@ -10,5 +10,5 @@ public interface ISeatHoldService {
 
     SeatHoldResponse getMyHold(Long userId, Long showtimeId);
 
-    void cancelPendingBooking(Long userId);
+    void cancelPendingBooking(Long userId, Long bookingId);
 }

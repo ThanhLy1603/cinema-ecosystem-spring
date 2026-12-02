@@ -2,7 +2,9 @@ package com.cinema.modules.promotion.dto.request;
 
 import com.cinema.modules.auth.enums.MembershipTier;
 import com.cinema.modules.promotion.enums.DiscountType;
+import com.cinema.modules.promotion.enums.PromotionApplicationMode;
 import com.cinema.modules.promotion.enums.PromotionScope;
+import com.cinema.modules.promotion.enums.PromotionVisibility;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -77,5 +79,9 @@ public record PromotionRequest(
 
         @Size(max = 500, message = "Đường dẫn ảnh tối đa 500 ký tự")
         @Pattern(regexp = "^(https://\\S+)?$", message = "Ảnh phải là đường dẫn bắt đầu bằng https://")
-        String thumbnailUrl) {
+        String thumbnailUrl,
+
+        PromotionApplicationMode applicationMode,
+
+        PromotionVisibility visibility) {
 }

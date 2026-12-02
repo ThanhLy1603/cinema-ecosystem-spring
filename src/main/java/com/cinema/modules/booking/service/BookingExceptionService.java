@@ -170,6 +170,9 @@ public class BookingExceptionService implements IBookingExceptionService {
         if (booking.getStatus() == BookingStatus.REFUNDED) {
             return "Đơn này đã được hoàn tiền.";
         }
+        if (booking.getStatus() == BookingStatus.REFUND_REQUIRED) {
+            return "Đơn này chưa được phát vé, hãy xử lý ở tab Cần hoàn tiền.";
+        }
         if (booking.getStatus() != BookingStatus.PAID) {
             return "Chỉ hoàn tiền được đơn đã thanh toán.";
         }

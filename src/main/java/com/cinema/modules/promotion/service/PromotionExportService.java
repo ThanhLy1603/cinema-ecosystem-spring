@@ -77,7 +77,10 @@ public class PromotionExportService implements IPromotionExportService {
                         .map(cinemaId -> cinemaNames.getOrDefault(cinemaId, "Rạp số " + cinemaId))
                         .sorted()
                         .collect(Collectors.joining("; ")),
-                Objects.toString(adminPromotionResponse.thumbnailUrl(), ""));
+                Objects.toString(adminPromotionResponse.thumbnailUrl(), ""),
+                "",
+                labelOf(PromotionImportDefinition.APPLICATION_MODES, adminPromotionResponse.applicationMode()),
+                labelOf(PromotionImportDefinition.VISIBILITIES, adminPromotionResponse.visibility()));
     }
 
     private static String toText(BigDecimal amount) {

@@ -1,6 +1,7 @@
 package com.cinema.modules.booking.service;
 
 import com.cinema.common.exception.AppException;
+import com.cinema.modules.booking.BookingRules;
 import com.cinema.modules.booking.dto.request.BookingFnbLineRequest;
 import com.cinema.modules.booking.dto.request.BookingFnbRequest;
 import com.cinema.modules.booking.dto.response.BookingFnbLineResponse;
@@ -65,6 +66,7 @@ public class BookingFnbService implements IBookingFnbService {
                 .filter(pendingBooking -> pendingBooking.getExpiresAt().isAfter(now))
                 .orElseThrow(() -> new AppException(
                         "Bạn chưa giữ ghế hoặc đã hết thời gian giữ ghế", HttpStatus.CONFLICT, "NO_PENDING_BOOKING"));
+        BookingRules.requireEditable(booking);
         seatGapChecker.validateNoOrphanSeats(booking, now);
         List<BookingFnbDetail> bookingFnbDetails = buildDetails(booking.getId(), bookingFnbRequest.lines());
         bookingFnbDetailRepository.deleteAllByBookingId(booking.getId());

@@ -5,13 +5,21 @@ import com.cinema.modules.booking.enums.BookingStatus;
 import com.cinema.modules.booking.enums.SettlementOutcome;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Optional;
 
 public interface IBookingSettlementService {
 
     PayableBookingResponse requirePayableBooking(Long userId);
 
-    SettlementOutcome settlePaidBooking(Long bookingId, BigDecimal paidAmount);
+    PayableBookingResponse requireOnlinePayableBooking(Long userId);
+
+    BigDecimal prepareOnlinePayment(
+            Long bookingId, String transactionRef, Instant paymentExpiry, BigDecimal expectedFinalAmount);
+
+    void releaseFailedOnlinePayment(Long bookingId, String transactionRef);
+
+    SettlementOutcome settlePaidBooking(Long bookingId, BigDecimal paidAmount, String transactionRef);
 
     SettlementOutcome settleCounterBooking(Long bookingId, Long customerUserId, Long staffUserId);
 

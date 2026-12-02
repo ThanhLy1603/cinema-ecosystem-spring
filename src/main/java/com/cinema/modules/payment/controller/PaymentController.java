@@ -3,6 +3,7 @@ package com.cinema.modules.payment.controller;
 import com.cinema.common.response.ApiResponse;
 import com.cinema.modules.auth.security.AuthenticatedUser;
 import com.cinema.modules.payment.dto.request.SimulatePaymentRequest;
+import com.cinema.modules.payment.dto.request.VnpayPaymentRequest;
 import com.cinema.modules.payment.dto.response.PaymentResultResponse;
 import com.cinema.modules.payment.dto.response.PaymentUrlResponse;
 import com.cinema.modules.payment.dto.response.VnpayIpnResponse;
@@ -37,9 +38,11 @@ public class PaymentController {
 
     @PostMapping("/vnpay/create")
     public ResponseEntity<ApiResponse<PaymentUrlResponse>> createVnpayPayment(
-            @AuthenticationPrincipal AuthenticatedUser authenticatedUser, HttpServletRequest httpServletRequest) {
+            @AuthenticationPrincipal AuthenticatedUser authenticatedUser, HttpServletRequest httpServletRequest,
+            @Valid @RequestBody(required = false) VnpayPaymentRequest vnpayPaymentRequest) {
         return ResponseEntity.ok(ApiResponse.success(
-                paymentService.createVnpayPayment(authenticatedUser.userId(), httpServletRequest.getRemoteAddr())));
+                paymentService.createVnpayPayment(
+                        authenticatedUser.userId(), httpServletRequest.getRemoteAddr(), vnpayPaymentRequest)));
     }
 
     @GetMapping("/vnpay-ipn")

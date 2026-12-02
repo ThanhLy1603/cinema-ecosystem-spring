@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -50,8 +51,9 @@ public class SeatHoldController {
 
     @DeleteMapping("/pending")
     public ResponseEntity<ApiResponse<Void>> cancelPendingBooking(
-            @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
-        seatHoldService.cancelPendingBooking(authenticatedUser.userId());
+            @AuthenticationPrincipal AuthenticatedUser authenticatedUser,
+            @RequestParam(required = false) Long bookingId) {
+        seatHoldService.cancelPendingBooking(authenticatedUser.userId(), bookingId);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

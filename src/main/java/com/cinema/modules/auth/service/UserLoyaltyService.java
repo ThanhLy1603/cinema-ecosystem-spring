@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -33,5 +34,38 @@ public class UserLoyaltyService implements IUserLoyaltyService {
     @Override
     public Optional<MembershipTier> findMembershipTier(Long userId) {
         return userRepository.findById(userId).map(User::getTier);
+    }
+
+    @Transactional
+    @Override
+    public boolean lockMember(Long userId) {
+        return userRepository.lockById(userId).isPresent();
+    }
+
+    @Transactional
+    @Override
+    public boolean updateMembershipTier(Long userId, MembershipTier membershipTier) {
+        return userRepository.updateTier(userId, membershipTier) > 0;
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public List<Long> findUpgradedMemberIds() {
+        return userRepository.findIdsByTierNot(MembershipTier.STAR);
+    }
+
+    @Transactional
+    @Override
+    public int redeemLoyaltyPoints(Long userId, int points) {
+        if (userRepository.redeemLoyaltyPoints(userId, points) == 0) {
+            throw new AppException("Số điểm hiện có không đủ để đổi", HttpStatus.CONFLICT, "NOT_ENOUGH_POINTS");
+        }
+        return findLoyaltyPoints(userId);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public int findLoyaltyPoints(Long userId) {
+        return userRepository.findLoyaltyPointsById(userId).orElse(0);
     }
 }

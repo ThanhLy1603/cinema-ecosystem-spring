@@ -9,9 +9,11 @@ import com.cinema.modules.promotion.dto.request.PromotionRequest;
 import com.cinema.modules.promotion.dto.response.AdminPromotionResponse;
 import com.cinema.modules.promotion.entity.Promotion;
 import com.cinema.modules.promotion.enums.DiscountType;
+import com.cinema.modules.promotion.enums.PromotionApplicationMode;
 import com.cinema.modules.promotion.enums.PromotionScope;
 import com.cinema.modules.promotion.enums.PromotionState;
 import com.cinema.modules.promotion.enums.PromotionStatus;
+import com.cinema.modules.promotion.enums.PromotionVisibility;
 import com.cinema.modules.promotion.repository.PromotionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,7 +72,7 @@ class PromotionAdminServiceTest {
         return new PromotionRequest(
                 code, " Thứ Ba vui vẻ ", discountType, new BigDecimal(value), new BigDecimal("30000"), null,
                 PromotionScope.TICKET, startDate, endDate, usageLimit, 2, Set.of(DayOfWeek.TUESDAY), cinemaIds,
-                Set.of(MembershipTier.GOLD), 1, " https://cdn/a.png ");
+                Set.of(MembershipTier.GOLD), 1, " https://cdn/a.png ", null, null);
     }
 
     private PromotionRequest validRequest(String code) {
@@ -118,8 +120,30 @@ class PromotionAdminServiceTest {
                         "max_uses_per_user", 1),
                 promotion.getConditions());
         assertEquals(PromotionState.RUNNING, adminPromotionResponse.state());
+        assertEquals(PromotionApplicationMode.CODE, adminPromotionResponse.applicationMode());
+        assertEquals(PromotionVisibility.PUBLIC, adminPromotionResponse.visibility());
         verify(priceChangeAuditor).recordDetail(
                 eq(AuditAction.PROMOTION_CREATED), isNull(), eq("PROMOTION"), eq(7L), anyString());
+    }
+
+    @Test
+    void updateChangesVisibilityIndependentlyAndKeepsSettingsOmittedByOlderCallers() {
+        Promotion promotion = storedPromotion(0);
+        promotion.setApplicationMode(PromotionApplicationMode.AUTOMATIC);
+        when(promotionRepository.findById(7L)).thenReturn(Optional.of(promotion));
+        when(promotionRepository.saveAndFlush(promotion)).thenReturn(promotion);
+        PromotionRequest promotionRequest = new PromotionRequest(
+                "OLD", "Riêng tư", DiscountType.PERCENT, BigDecimal.TEN, null, null,
+                PromotionScope.ORDER, NOW, NOW.plusSeconds(60), null, null, Set.of(), Set.of(), Set.of(), null,
+                null, null, PromotionVisibility.PRIVATE);
+
+        AdminPromotionResponse privatePromotionResponse = promotionAdminService.updatePromotion(7L, promotionRequest);
+        AdminPromotionResponse legacyUpdateResponse = promotionAdminService.updatePromotion(7L, validRequest("OLD"));
+
+        assertEquals(PromotionApplicationMode.AUTOMATIC, privatePromotionResponse.applicationMode());
+        assertEquals(PromotionVisibility.PRIVATE, privatePromotionResponse.visibility());
+        assertEquals(PromotionApplicationMode.AUTOMATIC, legacyUpdateResponse.applicationMode());
+        assertEquals(PromotionVisibility.PRIVATE, legacyUpdateResponse.visibility());
     }
 
     @Test

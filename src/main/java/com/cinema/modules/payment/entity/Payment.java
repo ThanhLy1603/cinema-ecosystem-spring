@@ -18,6 +18,7 @@ import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 
 @Getter
@@ -26,6 +27,8 @@ import java.util.Map;
 @Entity
 @Table(name = "payments")
 public class Payment {
+
+    public static final String REFUND_REQUIRED_KEY = "refundRequired";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -57,4 +60,23 @@ public class Payment {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    @Column(name = "refunded_at")
+    private Instant refundedAt;
+
+    @Column(name = "refunded_by_user_id")
+    private Long refundedByUserId;
+
+    @Column(name = "refund_reason", length = 500)
+    private String refundReason;
+
+    public boolean isRefundRequired() {
+        return responseData != null && "true".equals(responseData.get(REFUND_REQUIRED_KEY));
+    }
+
+    public void markRefundRequired() {
+        Map<String, String> updatedResponseData = responseData == null ? new HashMap<>() : new HashMap<>(responseData);
+        updatedResponseData.put(REFUND_REQUIRED_KEY, "true");
+        responseData = updatedResponseData;
+    }
 }

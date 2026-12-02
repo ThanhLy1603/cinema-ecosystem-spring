@@ -129,10 +129,17 @@ public class SeatHoldService implements ISeatHoldService {
     }
 
     @Override
-    public void cancelPendingBooking(Long userId) {
-        transactionTemplate.executeWithoutResult(transactionStatus -> bookingRepository
-                .findByUserIdAndStatusForUpdate(userId, BookingStatus.PENDING)
-                .ifPresent(booking -> closeBooking(booking, BookingStatus.CANCELLED)));
+    public void cancelPendingBooking(Long userId, Long bookingId) {
+        transactionTemplate.executeWithoutResult(transactionStatus -> {
+            Booking booking = bookingRepository.findByUserIdAndStatusForUpdate(userId, BookingStatus.PENDING)
+                    .filter(pendingBooking -> bookingId == null || bookingId.equals(pendingBooking.getId()))
+                    .orElse(null);
+            if (booking == null && bookingId != null) {
+                throw new AppException(
+                        "Đơn không còn ở trạng thái chờ thanh toán", HttpStatus.CONFLICT, "NO_PENDING_BOOKING");
+            }
+            if (booking != null) closeBooking(booking, BookingStatus.CANCELLED);
+        });
     }
 
     private SeatHoldResponse holdSeatInTransaction(
@@ -154,6 +161,7 @@ public class SeatHoldService implements ISeatHoldService {
             }
             throw seatAlreadyHeld();
         }
+        BookingRules.requireEditable(booking);
         List<SeatReservation> currentSeatReservations =
                 seatReservationRepository.findByBookingIdOrderBySeatId(booking.getId());
         if (currentSeatReservations.size() >= BookingRules.MAX_SEATS_PER_BOOKING) {
@@ -191,6 +199,7 @@ public class SeatHoldService implements ISeatHoldService {
         if (booking.getStatus() != BookingStatus.PENDING) {
             return getMyHoldInTransaction(userId, showtimeId, now);
         }
+        BookingRules.requireEditable(booking);
         seatReservationRepository.delete(seatReservation);
         seatReservationRepository.flush();
         broadcastAfterCommit(showtimeId, List.of(new SeatStateChange(seatId, SeatAvailability.AVAILABLE)));

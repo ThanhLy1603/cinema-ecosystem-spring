@@ -19,6 +19,8 @@ import com.cinema.modules.staff.dto.response.ShiftReportResponse;
 import com.cinema.modules.staff.dto.response.ShiftResponse;
 import com.cinema.modules.staff.service.interfaces.IStaffRevenueService;
 import com.cinema.modules.staff.service.interfaces.IStaffShiftService;
+import com.cinema.modules.booking.dto.response.RefundCaseResponse;
+import com.cinema.modules.booking.service.interfaces.IRefundCaseService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -45,6 +47,7 @@ public class AdminOperationsController {
     private final IAuditLogService auditLogService;
     private final IStaffRevenueService staffRevenueService;
     private final IStaffShiftService staffShiftService;
+    private final IRefundCaseService refundCaseService;
 
     @GetMapping("/scan-logs")
     public ResponseEntity<ApiResponse<PageResponse<OperationsScanLogResponse>>> findScanLogs(
@@ -139,6 +142,28 @@ public class AdminOperationsController {
             @Valid @RequestBody BookingExceptionActionRequest bookingExceptionActionRequest) {
         return ResponseEntity.ok(ApiResponse.success(bookingExceptionService.refundBooking(
                 authenticatedUser.userId(), bookingCode, bookingExceptionActionRequest.reason().trim())));
+    }
+
+    @GetMapping("/refunds")
+    public ResponseEntity<ApiResponse<PageResponse<RefundCaseResponse>>> findRefundCases(
+            @AuthenticationPrincipal AuthenticatedUser authenticatedUser,
+            @RequestParam(required = false) Long cinemaId,
+            @RequestParam(defaultValue = "false") boolean resolved,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success(refundCaseService.findRefundCases(
+                authenticatedUser.userId(), cinemaId, resolved, keyword, page, size)));
+    }
+
+    @PostMapping("/refunds/{paymentId}/complete")
+    public ResponseEntity<ApiResponse<Void>> completeRefundCase(
+            @AuthenticationPrincipal AuthenticatedUser authenticatedUser,
+            @PathVariable Long paymentId,
+            @Valid @RequestBody BookingExceptionActionRequest bookingExceptionActionRequest) {
+        refundCaseService.completeRefundCase(
+                authenticatedUser.userId(), paymentId, bookingExceptionActionRequest.reason().trim());
+        return ResponseEntity.ok(ApiResponse.success("Đã ghi nhận hoàn tiền", null));
     }
 
     private Instant startOf(LocalDate date) {

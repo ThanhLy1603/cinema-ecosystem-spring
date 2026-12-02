@@ -460,6 +460,6 @@ class TicketCheckInServiceTest {
                 List.of(new BookingFnbLineResponse(
                         30L, null, "Combo đôi", null, 1, BigDecimal.valueOf(109000), BigDecimal.valueOf(109000), 0, null)),
                 BigDecimal.valueOf(180000), BigDecimal.valueOf(109000), BigDecimal.ZERO,
-                BigDecimal.valueOf(289000), BigDecimal.valueOf(289000), bookingTickets, null);
+                BigDecimal.valueOf(289000), BigDecimal.valueOf(289000), bookingTickets, null, 0, BigDecimal.ZERO);
     }
 }

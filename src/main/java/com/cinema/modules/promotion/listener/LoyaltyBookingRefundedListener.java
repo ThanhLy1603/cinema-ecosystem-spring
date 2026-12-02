@@ -14,6 +14,7 @@ public class LoyaltyBookingRefundedListener {
 
     @EventListener
     public void onBookingRefunded(BookingRefundedEvent bookingRefundedEvent) {
+        loyaltyService.returnRedeemedPoints(bookingRefundedEvent.bookingId());
         if (bookingRefundedEvent.userId() == null) {
             return;
         }

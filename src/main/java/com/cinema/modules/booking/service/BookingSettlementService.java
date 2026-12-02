@@ -1,6 +1,7 @@
 package com.cinema.modules.booking.service;
 
 import com.cinema.common.exception.AppException;
+import com.cinema.modules.booking.BookingRules;
 import com.cinema.modules.booking.dto.message.SeatStateChange;
 import com.cinema.modules.booking.dto.response.PayableBookingResponse;
 import com.cinema.modules.booking.entity.Booking;
@@ -21,6 +22,8 @@ import com.cinema.modules.booking.service.interfaces.IBookingSettlementService;
 import com.cinema.modules.promotion.dto.response.AppliedPromotionResponse;
 import com.cinema.modules.promotion.service.interfaces.IPromotionUsageService;
 import com.cinema.modules.booking.service.interfaces.ISeatStatusBroadcaster;
+import com.cinema.modules.promotion.dto.response.PointsQuoteResponse;
+import com.cinema.modules.promotion.service.interfaces.ILoyaltyService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -57,10 +60,24 @@ public class BookingSettlementService implements IBookingSettlementService {
     private final Clock clock;
     private final BookingAmountUpdater bookingAmountUpdater;
     private final IPromotionUsageService promotionUsageService;
+    private final ILoyaltyService loyaltyService;
 
     @Transactional
     @Override
     public PayableBookingResponse requirePayableBooking(Long userId) {
+        Booking booking = lockPayableBooking(userId);
+        BookingRules.requireEditable(booking);
+        assertPromotionStillApplies(booking);
+        return toPayableBookingResponse(booking);
+    }
+
+    @Transactional
+    @Override
+    public PayableBookingResponse requireOnlinePayableBooking(Long userId) {
+        return toPayableBookingResponse(lockPayableBooking(userId));
+    }
+
+    private Booking lockPayableBooking(Long userId) {
         Instant now = Instant.now(clock);
         Booking booking = bookingRepository.findByUserIdAndStatusForUpdate(userId, BookingStatus.PENDING)
                 .filter(pendingBooking -> pendingBooking.getExpiresAt() != null
@@ -76,38 +93,105 @@ public class BookingSettlementService implements IBookingSettlementService {
             throw new AppException(
                     "Giá trị đơn đặt vé không hợp lệ", HttpStatus.CONFLICT, "BOOKING_AMOUNT_INVALID");
         }
-        assertPromotionStillApplies(booking);
+        return booking;
+    }
+
+    private PayableBookingResponse toPayableBookingResponse(Booking booking) {
         return new PayableBookingResponse(
                 booking.getId(),
                 booking.getBookingCode(),
                 booking.getCinemaId(),
                 booking.getFinalAmount(),
-                booking.getExpiresAt());
+                booking.getExpiresAt(),
+                booking.getOnlinePaymentReference(),
+                booking.getOnlinePaymentExpiresAt());
     }
 
     @Transactional
     @Override
-    public SettlementOutcome settlePaidBooking(Long bookingId, BigDecimal paidAmount) {
-        return settle(bookingId, null, paidAmount);
+    public BigDecimal prepareOnlinePayment(
+            Long bookingId, String transactionRef, Instant paymentExpiry, BigDecimal expectedFinalAmount) {
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
+                .filter(pendingBooking -> pendingBooking.getStatus() == BookingStatus.PENDING)
+                .orElseThrow(this::noPendingBooking);
+        BookingRules.requireEditable(booking);
+        BigDecimal discountAmount = promotionUsageService
+                .reserveBest(bookingAmountUpdater.toPromotionOrder(booking), booking.getEnteredPromotionCode())
+                .map(AppliedPromotionResponse::discountAmount)
+                .orElse(BigDecimal.ZERO);
+        if (!paymentExpiry.isAfter(Instant.now(clock))) {
+            throw new AppException(
+                    "Thời gian giữ ghế còn quá ít để thanh toán, vui lòng chọn lại ghế",
+                    HttpStatus.CONFLICT, "HOLD_EXPIRING_SOON");
+        }
+        BigDecimal payableAmount = booking.getTotalAmount().subtract(discountAmount);
+        PointsQuoteResponse pointsQuoteResponse = loyaltyService.quoteRedemption(
+                booking.getUserId(), payableAmount, booking.getRequestedPoints());
+        BigDecimal finalAmount = payableAmount.subtract(pointsQuoteResponse.discountAmount());
+        if (expectedFinalAmount != null && expectedFinalAmount.compareTo(finalAmount) != 0) {
+            throw new AppException(
+                    "Số tiền thanh toán đã thay đổi. Vui lòng kiểm tra lại ưu đãi và tổng tiền.",
+                    HttpStatus.CONFLICT, "PAYMENT_AMOUNT_CHANGED");
+        }
+        bookingAmountUpdater.applyAmounts(
+                booking, booking.getTotalAmount(), discountAmount.add(pointsQuoteResponse.discountAmount()));
+        booking.setRedeemedPoints(pointsQuoteResponse.appliedPoints());
+        booking.setPointsDiscountAmount(pointsQuoteResponse.discountAmount());
+        booking.setOnlinePaymentReference(transactionRef);
+        booking.setOnlinePaymentExpiresAt(paymentExpiry);
+        loyaltyService.redeemForBooking(booking.getUserId(), bookingId, pointsQuoteResponse.appliedPoints());
+        return finalAmount;
+    }
+
+    @Transactional
+    @Override
+    public void releaseFailedOnlinePayment(Long bookingId, String transactionRef) {
+        bookingRepository.findByIdForUpdate(bookingId)
+                .filter(booking -> booking.getStatus() == BookingStatus.PENDING
+                        && transactionRef.equals(booking.getOnlinePaymentReference()))
+                .ifPresent(booking -> {
+                    promotionUsageService.release(bookingId);
+                    bookingAmountUpdater.applyAmounts(booking, booking.getTotalAmount(), BigDecimal.ZERO);
+                    booking.setRedeemedPoints(0);
+                    booking.setPointsDiscountAmount(BigDecimal.ZERO);
+                    booking.setOnlinePaymentReference(null);
+                    booking.setOnlinePaymentExpiresAt(null);
+                    loyaltyService.returnRedeemedPoints(bookingId);
+                });
+    }
+
+    @Transactional
+    @Override
+    public SettlementOutcome settlePaidBooking(Long bookingId, BigDecimal paidAmount, String transactionRef) {
+        return settle(bookingId, null, paidAmount, transactionRef);
     }
 
     @Transactional
     @Override
     public SettlementOutcome settleCounterBooking(Long bookingId, Long customerUserId, Long staffUserId) {
-        return settle(bookingId, new CounterSaleOwner(customerUserId, staffUserId), null);
+        return settle(bookingId, new CounterSaleOwner(customerUserId, staffUserId), null, null);
     }
 
-    private SettlementOutcome settle(Long bookingId, CounterSaleOwner counterSaleOwner, BigDecimal paidAmount) {
+    private SettlementOutcome settle(
+            Long bookingId, CounterSaleOwner counterSaleOwner, BigDecimal paidAmount, String transactionRef) {
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new AppException("Không tìm thấy đơn đặt vé", HttpStatus.NOT_FOUND, "BOOKING_NOT_FOUND"));
+        boolean isCurrentPayment = Objects.equals(booking.getOnlinePaymentReference(), transactionRef);
         if (booking.getStatus() == BookingStatus.PAID) {
+            if (!isCurrentPayment) return SettlementOutcome.REFUND_REQUIRED;
             return SettlementOutcome.ALREADY_PAID;
+        }
+        if (booking.getStatus() == BookingStatus.REFUNDED) {
+            return isCurrentPayment ? SettlementOutcome.ALREADY_PAID : SettlementOutcome.REFUND_REQUIRED;
         }
         if (booking.getStatus() == BookingStatus.REFUND_REQUIRED) {
             return SettlementOutcome.REFUND_REQUIRED;
         }
         if (booking.getStatus() != BookingStatus.PENDING) {
             return markRefundRequired(booking, SEATS_LOST_REASON);
+        }
+        if (!isCurrentPayment) {
+            return SettlementOutcome.REFUND_REQUIRED;
         }
         if (paidAmount != null && booking.getFinalAmount().compareTo(paidAmount) != 0) {
             return markRefundRequired(booking, AMOUNT_CHANGED_REASON);

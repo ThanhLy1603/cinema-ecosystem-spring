@@ -17,6 +17,16 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     List<Ticket> findByBookingIdInOrderBySeatIdAsc(Collection<Long> bookingIds);
 
+    @Query(value = """
+            select exists (
+                select 1 from bookings booking
+                join tickets ticket on ticket.booking_id = booking.id
+                join showtimes showtime on showtime.id = ticket.showtime_id
+                where booking.user_id = :userId and booking.status = 'PAID' and showtime.movie_id = :movieId
+            )
+            """, nativeQuery = true)
+    boolean existsPaidTicketForMovie(@Param("userId") Long userId, @Param("movieId") Long movieId);
+
     @Query("select ticket.showtimeId, count(ticket), sum(case when ticket.checkedIn = true then 1 else 0 end) "
             + "from Ticket ticket where ticket.showtimeId in :showtimeIds group by ticket.showtimeId")
     List<Object[]> countByShowtimeIds(@Param("showtimeIds") Collection<Long> showtimeIds);

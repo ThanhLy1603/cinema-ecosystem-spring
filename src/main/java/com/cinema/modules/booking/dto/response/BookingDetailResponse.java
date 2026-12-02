@@ -22,5 +22,7 @@ public record BookingDetailResponse(
         BigDecimal totalAmount,
         BigDecimal finalAmount,
         List<BookingTicketResponse> tickets,
-        String qrCodeDataUrl) {
+        String qrCodeDataUrl,
+        int redeemedPoints,
+        BigDecimal pointsDiscountAmount) {
 }

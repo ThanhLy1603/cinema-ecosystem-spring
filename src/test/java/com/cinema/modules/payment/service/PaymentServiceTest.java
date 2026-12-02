@@ -7,6 +7,8 @@ import com.cinema.modules.booking.enums.BookingStatus;
 import com.cinema.modules.booking.enums.SettlementOutcome;
 import com.cinema.modules.booking.service.interfaces.IBookingSettlementService;
 import com.cinema.modules.payment.dto.request.SimulatePaymentRequest;
+import com.cinema.modules.payment.dto.request.VnpayPaymentRequest;
+import com.cinema.modules.payment.dto.response.PaymentAttemptResponse;
 import com.cinema.modules.payment.dto.response.PaymentUrlResponse;
 import com.cinema.modules.payment.dto.response.VnpayIpnResponse;
 import com.cinema.modules.payment.entity.Payment;
@@ -37,6 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -72,8 +76,11 @@ class PaymentServiceTest {
         payment.setTransactionRef(TXN_REF);
         payment.setAmount(new BigDecimal("180000.00"));
         payment.setStatus(PaymentStatus.PENDING);
+        payment.setCreatedAt(NOW);
         lenient().when(platformTransactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         lenient().when(paymentRepository.findByTransactionRef(TXN_REF)).thenReturn(Optional.of(payment));
+        lenient().when(paymentRepository.findAttempt(TXN_REF)).thenAnswer(invocationOnMock ->
+                Optional.of(new PaymentAttemptResponse(BOOKING_ID, payment.getAmount(), payment.getStatus())));
         lenient().when(paymentRepository.findByTransactionRefForUpdate(TXN_REF)).thenReturn(Optional.of(payment));
         lenient().when(paymentRepository.saveAndFlush(any(Payment.class))).thenAnswer(invocationOnMock -> invocationOnMock.getArgument(0));
         lenient().when(bookingSettlementService.findOwnedBookingStatus(BOOKING_ID, USER_ID))
@@ -109,12 +116,12 @@ class PaymentServiceTest {
         VnpayIpnResponse vnpayIpnResponse = paymentService.processVnpayIpn(params);
 
         assertEquals("97", vnpayIpnResponse.rspCode());
-        verify(bookingSettlementService, never()).settlePaidBooking(anyLong(), any(BigDecimal.class));
+        verify(bookingSettlementService, never()).settlePaidBooking(anyLong(), any(BigDecimal.class), any(String.class));
     }
 
     @Test
     void ipnForAnUnknownTransactionAnswersOrderNotFound() {
-        when(paymentRepository.findByTransactionRef(TXN_REF)).thenReturn(Optional.empty());
+        when(paymentRepository.findAttempt(TXN_REF)).thenReturn(Optional.empty());
 
         assertEquals("01", paymentService.processVnpayIpn(ipnParams("00", "18000000")).rspCode());
     }
@@ -124,13 +131,13 @@ class PaymentServiceTest {
         VnpayIpnResponse vnpayIpnResponse = paymentService.processVnpayIpn(ipnParams("00", "17000000"));
 
         assertEquals("04", vnpayIpnResponse.rspCode());
-        verify(bookingSettlementService, never()).settlePaidBooking(anyLong(), any(BigDecimal.class));
+        verify(bookingSettlementService, never()).settlePaidBooking(anyLong(), any(BigDecimal.class), any(String.class));
         assertEquals(PaymentStatus.PENDING, payment.getStatus());
     }
 
     @Test
     void successfulIpnSettlesTheBookingAndMarksThePaymentSuccessful() {
-        when(bookingSettlementService.settlePaidBooking(BOOKING_ID, new BigDecimal("180000.00"))).thenReturn(SettlementOutcome.PAID);
+        when(bookingSettlementService.settlePaidBooking(BOOKING_ID, new BigDecimal("180000.00"), TXN_REF)).thenReturn(SettlementOutcome.PAID);
 
         VnpayIpnResponse vnpayIpnResponse = paymentService.processVnpayIpn(ipnParams("00", "18000000"));
 
@@ -143,7 +150,7 @@ class PaymentServiceTest {
 
     @Test
     void repeatedIpnAnswersOkEveryTimeAndKeepsTheFirstPaymentRecord() {
-        when(bookingSettlementService.settlePaidBooking(BOOKING_ID, new BigDecimal("180000.00")))
+        when(bookingSettlementService.settlePaidBooking(BOOKING_ID, new BigDecimal("180000.00"), TXN_REF))
                 .thenReturn(SettlementOutcome.PAID, SettlementOutcome.ALREADY_PAID, SettlementOutcome.ALREADY_PAID);
 
         VnpayIpnResponse firstResponse = paymentService.processVnpayIpn(ipnParams("00", "18000000"));
@@ -162,7 +169,7 @@ class PaymentServiceTest {
 
     @Test
     void ipnForABookingThatLostItsSeatsStillRecordsThePaymentButReportsNoTickets() {
-        when(bookingSettlementService.settlePaidBooking(BOOKING_ID, new BigDecimal("180000.00"))).thenReturn(SettlementOutcome.REFUND_REQUIRED);
+        when(bookingSettlementService.settlePaidBooking(BOOKING_ID, new BigDecimal("180000.00"), TXN_REF)).thenReturn(SettlementOutcome.REFUND_REQUIRED);
 
         VnpayIpnResponse vnpayIpnResponse = paymentService.processVnpayIpn(ipnParams("00", "18000000"));
 
@@ -177,7 +184,8 @@ class PaymentServiceTest {
         assertEquals("00", vnpayIpnResponse.rspCode());
         assertEquals(PaymentStatus.FAILED, payment.getStatus());
         assertNull(payment.getPaidAt());
-        verify(bookingSettlementService, never()).settlePaidBooking(anyLong(), any(BigDecimal.class));
+        verify(bookingSettlementService).releaseFailedOnlinePayment(BOOKING_ID, TXN_REF);
+        verify(bookingSettlementService, never()).settlePaidBooking(anyLong(), any(BigDecimal.class), any(String.class));
     }
 
     @Test
@@ -192,13 +200,15 @@ class PaymentServiceTest {
 
     @Test
     void createPaymentBuildsASignedUrlWithAmountTimesOneHundredAndExpiryBeforeTheHold() {
-        when(bookingSettlementService.requirePayableBooking(USER_ID)).thenReturn(new PayableBookingResponse(
-                BOOKING_ID, "BK123", 1L, new BigDecimal("180000.00"), NOW.plusSeconds(600)));
+        when(bookingSettlementService.requireOnlinePayableBooking(USER_ID)).thenReturn(new PayableBookingResponse(
+                BOOKING_ID, "BK123", 1L, new BigDecimal("180000.00"), NOW.plusSeconds(600), null, null));
+        when(bookingSettlementService.prepareOnlinePayment(eq(BOOKING_ID), any(String.class), eq(NOW.plusSeconds(540)), isNull()))
+                .thenReturn(payment.getAmount());
 
-        PaymentUrlResponse paymentUrlResponse = paymentService.createVnpayPayment(USER_ID, "203.0.113.9");
+        PaymentUrlResponse paymentUrlResponse = paymentService.createVnpayPayment(USER_ID, "203.0.113.9", null);
 
         assertTrue(paymentUrlResponse.paymentUrl().contains("vnp_Amount=18000000"));
-        assertTrue(paymentUrlResponse.paymentUrl().contains("vnp_TxnRef=BK123-" + NOW.getEpochSecond()));
+        assertTrue(paymentUrlResponse.paymentUrl().contains("vnp_TxnRef=" + paymentUrlResponse.transactionRef()));
         assertTrue(paymentUrlResponse.paymentUrl().contains("vnp_IpAddr=203.0.113.9"));
         assertEquals(NOW.plusSeconds(540), paymentUrlResponse.expiresAt());
         assertTrue(paymentUrlResponse.paymentUrl().contains("vnp_ExpireDate=20261111100900"));
@@ -211,12 +221,41 @@ class PaymentServiceTest {
     }
 
     @Test
+    void checkoutRetryReusesTheFrozenPaymentAndDoesNotReserveAnotherPromotion() {
+        when(bookingSettlementService.requireOnlinePayableBooking(USER_ID)).thenReturn(new PayableBookingResponse(
+                BOOKING_ID, "BK123", 1L, payment.getAmount(), NOW.plusSeconds(600), TXN_REF, NOW.plusSeconds(540)));
+
+        PaymentUrlResponse paymentUrlResponse = paymentService.createVnpayPayment(
+                USER_ID, "203.0.113.9", new VnpayPaymentRequest(BOOKING_ID, payment.getAmount()));
+
+        assertEquals(TXN_REF, paymentUrlResponse.transactionRef());
+        assertTrue(paymentUrlResponse.paymentUrl().contains("vnp_Amount=18000000"));
+        verify(bookingSettlementService, never()).prepareOnlinePayment(any(), any(), any(), any());
+        verify(paymentRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void checkoutDoesNotCreateAPaymentWhenTheQuoteHasChanged() {
+        when(bookingSettlementService.requireOnlinePayableBooking(USER_ID)).thenReturn(new PayableBookingResponse(
+                BOOKING_ID, "BK123", 1L, payment.getAmount(), NOW.plusSeconds(600), null, null));
+        when(bookingSettlementService.prepareOnlinePayment(
+                eq(BOOKING_ID), any(String.class), eq(NOW.plusSeconds(540)), eq(payment.getAmount())))
+                .thenThrow(new AppException("Đã đổi giá", org.springframework.http.HttpStatus.CONFLICT, "PAYMENT_AMOUNT_CHANGED"));
+
+        AppException appException = assertThrows(AppException.class, () -> paymentService.createVnpayPayment(
+                USER_ID, "203.0.113.9", new VnpayPaymentRequest(BOOKING_ID, payment.getAmount())));
+
+        assertEquals("PAYMENT_AMOUNT_CHANGED", appException.getErrorCode());
+        verify(paymentRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
     void createPaymentIsRefusedWhenLessThanTwoMinutesOfHoldRemain() {
-        when(bookingSettlementService.requirePayableBooking(USER_ID)).thenReturn(new PayableBookingResponse(
-                BOOKING_ID, "BK123", 1L, new BigDecimal("180000.00"), NOW.plusSeconds(90)));
+        when(bookingSettlementService.requireOnlinePayableBooking(USER_ID)).thenReturn(new PayableBookingResponse(
+                BOOKING_ID, "BK123", 1L, new BigDecimal("180000.00"), NOW.plusSeconds(90), null, null));
 
         AppException appException =
-                assertThrows(AppException.class, () -> paymentService.createVnpayPayment(USER_ID, "1.2.3.4"));
+                assertThrows(AppException.class, () -> paymentService.createVnpayPayment(USER_ID, "1.2.3.4", null));
 
         assertEquals("HOLD_EXPIRING_SOON", appException.getErrorCode());
         verify(paymentRepository, never()).saveAndFlush(any(Payment.class));
@@ -227,14 +266,14 @@ class PaymentServiceTest {
         buildService(new VnpayProperties("", "", "https://pay.example", "http://localhost/return", 15, false));
 
         AppException appException =
-                assertThrows(AppException.class, () -> paymentService.createVnpayPayment(USER_ID, "1.2.3.4"));
+                assertThrows(AppException.class, () -> paymentService.createVnpayPayment(USER_ID, "1.2.3.4", null));
 
         assertEquals("PAYMENT_NOT_CONFIGURED", appException.getErrorCode());
     }
 
     @Test
     void simulatorRunsTheRealIpnPathWithASignedCallback() {
-        when(bookingSettlementService.settlePaidBooking(BOOKING_ID, new BigDecimal("180000.00"))).thenReturn(SettlementOutcome.PAID);
+        when(bookingSettlementService.settlePaidBooking(BOOKING_ID, new BigDecimal("180000.00"), TXN_REF)).thenReturn(SettlementOutcome.PAID);
 
         VnpayIpnResponse vnpayIpnResponse = paymentService.simulateGatewayCallback(
                 USER_ID, new SimulatePaymentRequest(TXN_REF, SimulatedPaymentOutcome.SUCCESS));

@@ -12,9 +12,11 @@ import com.cinema.modules.cinema.service.interfaces.ICinemaQueryService;
 import com.cinema.modules.promotion.dto.request.PromotionRequest;
 import com.cinema.modules.promotion.dto.response.AdminPromotionResponse;
 import com.cinema.modules.promotion.enums.DiscountType;
+import com.cinema.modules.promotion.enums.PromotionApplicationMode;
 import com.cinema.modules.promotion.enums.PromotionScope;
 import com.cinema.modules.promotion.enums.PromotionState;
 import com.cinema.modules.promotion.enums.PromotionStatus;
+import com.cinema.modules.promotion.enums.PromotionVisibility;
 import com.cinema.modules.promotion.service.interfaces.IPromotionAdminService;
 import jakarta.validation.Validation;
 import org.junit.jupiter.api.BeforeEach;
@@ -136,7 +138,9 @@ class PromotionImportDefinitionTest {
                 hasUnsupportedCondition,
                 PromotionStatus.ACTIVE,
                 PromotionState.RUNNING,
-                "https://cdn/old.png");
+                "https://cdn/old.png",
+                PromotionApplicationMode.AUTOMATIC,
+                PromotionVisibility.PRIVATE);
     }
 
     private SheetImportRow existingRow(String title, String url, SheetImportImage... sheetImportImages) {

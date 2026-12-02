@@ -109,7 +109,9 @@ public class RevenueReportService implements IRevenueReportService {
             fnbCinemaFilter = " and cinema_id in (:cinemaIds)";
         }
         String paymentBase = "from payments p join bookings b on b.id = p.booking_id "
-                + "where p.status = 'SUCCESS' and p.paid_at >= :from and p.paid_at < :to" + paymentCinemaFilter;
+                + "where p.status = 'SUCCESS' and b.status not in ('REFUND_REQUIRED', 'REFUNDED') "
+                + "and coalesce(p.response_data ->> 'refundRequired', '') <> 'true' "
+                + "and p.paid_at >= :from and p.paid_at < :to" + paymentCinemaFilter;
         String channelSql = "select 'ONLINE' as channel, count(*) as order_count, coalesce(sum(p.amount), 0) as amount "
                 + paymentBase + " and b.sales_channel = 'ONLINE' "
                 + "union all select 'COUNTER_TICKET', count(*), coalesce(sum(p.amount), 0) "

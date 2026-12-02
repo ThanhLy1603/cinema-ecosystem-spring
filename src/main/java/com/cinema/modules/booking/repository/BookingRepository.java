@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -32,6 +33,19 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query("select booking from Booking booking where booking.status = :status and booking.expiresAt < :now "
             + "order by booking.id")
     List<Booking> findOverdueForUpdate(@Param("status") BookingStatus status, @Param("now") Instant now);
+
+    @Query("select coalesce(sum(booking.finalAmount), 0) from Booking booking where booking.userId = :userId "
+            + "and booking.status = :status and booking.createdAt >= :from and booking.createdAt < :to")
+    BigDecimal sumFinalAmount(
+            @Param("userId") Long userId,
+            @Param("status") BookingStatus status,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
+
+    @Query("select distinct booking.userId from Booking booking where booking.userId is not null "
+            + "and booking.status = :status and booking.createdAt >= :from and booking.createdAt < :to")
+    List<Long> findUserIdsWithBookings(
+            @Param("status") BookingStatus status, @Param("from") Instant from, @Param("to") Instant to);
 
     Optional<Booking> findByBookingCode(String bookingCode);
 
