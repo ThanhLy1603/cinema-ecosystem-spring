@@ -35,9 +35,9 @@ public class MovieReview {
     @Column(name = "content", columnDefinition = "text")
     private String content;
 
-    @Column(name = "is_verified_buyer")
+    @Column(name = "is_verified_buyer", updatable = false)
     private Boolean verifiedBuyer;
 
-    @Column(name = "created_at")
+    @Column(name = "created_at", updatable = false)
     private Instant createdAt;
 }

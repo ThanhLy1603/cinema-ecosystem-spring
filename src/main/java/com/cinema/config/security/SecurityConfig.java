@@ -36,6 +36,9 @@ public class SecurityConfig {
 
     private static final String[] PUBLIC_READ_ENDPOINTS = {
             "/api/v1/movies/**",
+            "/api/v1/community/blog",
+            "/api/v1/community/blog/*",
+            "/api/v1/community/blog/*/comments",
             "/api/v1/fnb/**",
             "/api/v1/promotions/**",
             "/api/v1/cinemas/**",
@@ -85,9 +88,12 @@ public class SecurityConfig {
                         .accessDeniedHandler(restSecurityErrorHandler))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, PUBLIC_AUTH_ENDPOINTS).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/movies/*/reviews/me").authenticated()
                         .requestMatchers(HttpMethod.GET, PUBLIC_READ_ENDPOINTS).permitAll()
                         .requestMatchers(HttpMethod.GET, PUBLIC_GATEWAY_CALLBACK_ENDPOINTS).permitAll()
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                        .requestMatchers("/api/v1/admin/community/blog", "/api/v1/admin/community/blog/**")
+                        .hasAuthority(Role.ADMIN)
                         .requestMatchers("/api/v1/admin/**").hasAnyAuthority(Role.ADMIN, Role.MANAGER)
                         .requestMatchers(HttpMethod.POST, STAFF_MANAGER_ONLY_ENDPOINTS).hasAnyAuthority(Role.ADMIN, Role.MANAGER)
                         .requestMatchers("/api/v1/staff/**").hasAnyAuthority(Role.STAFF, Role.MANAGER, Role.ADMIN)

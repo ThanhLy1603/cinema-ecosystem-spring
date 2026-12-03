@@ -17,6 +17,12 @@ import java.util.Optional;
 @Repository
 public interface MovieReviewRepository extends JpaRepository<MovieReview, Long> {
 
+    String PUBLIC_REVIEW = """
+            select movie_review.id from movie_reviews movie_review
+            join movies movie on movie.id = movie_review.movie_id
+            where movie_review.id = :reviewId and movie.id = :movieId and movie.is_deleted = false and movie.status <> 'DRAFT'
+            """;
+
     @Query("select new com.cinema.modules.community.dto.response.MovieRatingSummaryResponse("
             + "movieReview.movieId, avg(movieReview.rating), count(movieReview)) "
             + "from MovieReview movieReview where movieReview.movieId in :movieIds "
@@ -29,7 +35,25 @@ public interface MovieReviewRepository extends JpaRepository<MovieReview, Long> 
             """)
     Page<MovieReview> findRecentByMovieId(@Param("movieId") Long movieId, Pageable pageable);
 
+    @Query(value = """
+            select movie_review.* from movie_reviews movie_review
+            join movies movie on movie.id = movie_review.movie_id
+            where movie.is_deleted = false and movie.status <> 'DRAFT'
+            order by movie_review.created_at desc nulls last, movie_review.id desc
+            """, countQuery = """
+            select count(*) from movie_reviews movie_review
+            join movies movie on movie.id = movie_review.movie_id
+            where movie.is_deleted = false and movie.status <> 'DRAFT'
+            """, nativeQuery = true)
+    Page<MovieReview> findRecentPublicReviews(Pageable pageable);
+
     Optional<MovieReview> findByIdAndMovieId(Long reviewId, Long movieId);
+
+    @Query(value = PUBLIC_REVIEW, nativeQuery = true)
+    Optional<Long> findPublicReviewId(@Param("movieId") Long movieId, @Param("reviewId") Long reviewId);
+
+    @Query(value = PUBLIC_REVIEW + " for share of movie, movie_review", nativeQuery = true)
+    Optional<Long> lockPublicReviewId(@Param("movieId") Long movieId, @Param("reviewId") Long reviewId);
 
     Optional<MovieReview> findByMovieIdAndUserId(Long movieId, Long userId);
 
