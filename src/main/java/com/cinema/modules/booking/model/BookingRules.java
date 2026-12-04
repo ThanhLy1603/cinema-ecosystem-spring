@@ -1,4 +1,4 @@
-package com.cinema.modules.booking;
+package com.cinema.modules.booking.model;
 
 import com.cinema.common.exception.AppException;
 import com.cinema.modules.booking.entity.Booking;

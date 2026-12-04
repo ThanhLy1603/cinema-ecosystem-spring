@@ -1,4 +1,4 @@
-package com.cinema.modules.community.repository;
+package com.cinema.modules.community.repository.jdbc;
 
 import com.cinema.modules.community.dto.response.ReviewReactionResponse;
 import com.cinema.modules.community.enums.ReviewReactionType;

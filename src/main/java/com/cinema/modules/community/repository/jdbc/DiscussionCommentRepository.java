@@ -1,6 +1,8 @@
-package com.cinema.modules.community.repository;
+package com.cinema.modules.community.repository.jdbc;
 
 import com.cinema.modules.community.enums.DiscussionCommentStatus;
+import com.cinema.modules.community.repository.enums.DiscussionTarget;
+import com.cinema.modules.community.repository.projection.DiscussionCommentRow;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -8,7 +10,6 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Types;
-import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -110,9 +111,5 @@ public class DiscussionCommentRepository {
     private static MapSqlParameterSource commentParameters(Long ownerId, Long userId, Long parentId, UUID requestId, String content) {
         return new MapSqlParameterSource("ownerId", ownerId).addValue("userId", userId)
                 .addValue("parentId", parentId, Types.BIGINT).addValue("requestId", requestId).addValue("content", content);
-    }
-
-    public record DiscussionCommentRow(Long id, Long rootId, Long parentId, Long userId, String content,
-                                 DiscussionCommentStatus status, int depth, Instant createdAt) {
     }
 }

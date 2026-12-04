@@ -1,7 +1,7 @@
 package com.cinema.modules.booking.service;
 
 import com.cinema.common.exception.AppException;
-import com.cinema.modules.booking.BookingRules;
+import com.cinema.modules.booking.model.BookingRules;
 import com.cinema.modules.booking.dto.message.SeatStateChange;
 import com.cinema.modules.booking.dto.response.PayableBookingResponse;
 import com.cinema.modules.booking.entity.Booking;

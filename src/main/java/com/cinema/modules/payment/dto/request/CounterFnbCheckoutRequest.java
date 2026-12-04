@@ -1,6 +1,6 @@
 package com.cinema.modules.payment.dto.request;
 
-import com.cinema.modules.booking.BookingRules;
+import com.cinema.modules.booking.model.BookingRules;
 import com.cinema.modules.booking.dto.request.BookingFnbLineRequest;
 import com.cinema.modules.payment.enums.PaymentMethod;
 import jakarta.validation.Valid;

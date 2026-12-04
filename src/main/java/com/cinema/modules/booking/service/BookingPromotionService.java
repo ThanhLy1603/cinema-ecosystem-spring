@@ -2,7 +2,7 @@ package com.cinema.modules.booking.service;
 
 import com.cinema.common.exception.AppException;
 import com.cinema.common.ratelimit.RateLimiter;
-import com.cinema.modules.booking.BookingRules;
+import com.cinema.modules.booking.model.BookingRules;
 import com.cinema.modules.booking.dto.response.BookingPromotionResponse;
 import com.cinema.modules.booking.entity.Booking;
 import com.cinema.modules.booking.enums.BookingStatus;

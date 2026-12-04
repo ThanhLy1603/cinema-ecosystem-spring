@@ -1,4 +1,4 @@
-package com.cinema.modules.community.repository;
+package com.cinema.modules.community.repository.jpa;
 
 import com.cinema.modules.community.dto.response.MovieRatingSummaryResponse;
 import com.cinema.modules.community.entity.MovieReview;

@@ -1,4 +1,4 @@
-package com.cinema.modules.community.repository;
+package com.cinema.modules.community.repository.enums;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;

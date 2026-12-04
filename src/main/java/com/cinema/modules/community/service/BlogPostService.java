@@ -12,7 +12,7 @@ import com.cinema.modules.community.dto.response.BlogPostDetailResponse;
 import com.cinema.modules.community.dto.response.BlogPostSummaryResponse;
 import com.cinema.modules.community.entity.BlogPost;
 import com.cinema.modules.community.enums.BlogPostStatus;
-import com.cinema.modules.community.repository.BlogPostRepository;
+import com.cinema.modules.community.repository.jpa.BlogPostRepository;
 import com.cinema.modules.community.service.interfaces.IBlogPostService;
 import com.cinema.modules.community.util.BlogContent;
 import com.fasterxml.jackson.databind.JsonNode;

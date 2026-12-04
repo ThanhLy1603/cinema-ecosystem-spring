@@ -1,7 +1,7 @@
 package com.cinema.modules.community.service;
 
 import com.cinema.modules.community.dto.response.MovieRatingSummaryResponse;
-import com.cinema.modules.community.repository.MovieReviewRepository;
+import com.cinema.modules.community.repository.jpa.MovieReviewRepository;
 import com.cinema.modules.community.service.interfaces.IMovieRatingService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

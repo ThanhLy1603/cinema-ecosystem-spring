@@ -1,6 +1,6 @@
 package com.cinema.modules.booking.dto.request;
 
-import com.cinema.modules.booking.BookingRules;
+import com.cinema.modules.booking.model.BookingRules;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;

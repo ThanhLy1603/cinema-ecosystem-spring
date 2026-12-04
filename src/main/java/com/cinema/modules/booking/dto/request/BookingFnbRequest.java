@@ -1,6 +1,6 @@
 package com.cinema.modules.booking.dto.request;
 
-import com.cinema.modules.booking.BookingRules;
+import com.cinema.modules.booking.model.BookingRules;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;

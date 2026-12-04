@@ -1,4 +1,4 @@
-package com.cinema.modules.community.repository;
+package com.cinema.modules.community.repository.jpa;
 
 import com.cinema.modules.community.dto.response.BlogPostSummaryResponse;
 import com.cinema.modules.community.entity.BlogPost;
@@ -9,10 +9,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.Optional;
 
+@Repository
 public interface BlogPostRepository extends JpaRepository<BlogPost, Long> {
 
     Page<BlogPostSummaryResponse> findAllProjectedBy(Pageable pageable);

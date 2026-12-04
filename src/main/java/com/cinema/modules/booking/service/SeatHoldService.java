@@ -3,7 +3,7 @@ package com.cinema.modules.booking.service;
 import com.cinema.common.exception.AppException;
 import com.cinema.common.util.BookingWindow;
 import com.cinema.config.properties.BookingPolicyProperties;
-import com.cinema.modules.booking.BookingRules;
+import com.cinema.modules.booking.model.BookingRules;
 import com.cinema.modules.booking.dto.message.SeatStateChange;
 import com.cinema.modules.booking.dto.response.HeldSeatResponse;
 import com.cinema.modules.booking.dto.response.SeatHoldResponse;
