@@ -12,6 +12,7 @@ import com.cinema.modules.ai.dto.response.KnowledgeSourceResponse;
 import com.cinema.modules.ai.enums.AiChatRole;
 import com.cinema.modules.ai.service.interfaces.IAiChatService;
 import com.cinema.modules.ai.service.interfaces.IKnowledgeRetrievalService;
+import com.cinema.modules.ai.tool.AiToolSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -19,9 +20,6 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.ai.chat.model.Generation;
-import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -45,6 +43,7 @@ public class AiChatService implements IAiChatService {
     private final AiPromptBuilder aiPromptBuilder;
     private final RateLimiter rateLimiter;
     private final AiProperties aiProperties;
+    private final AiToolCallingLoop aiToolCallingLoop;
 
     @Override
     public AiStatusResponse getStatus() {
@@ -56,7 +55,7 @@ public class AiChatService implements IAiChatService {
         ChatModel chatModel = aiModelProvider.chatModel().orElseThrow(() -> new AppException(
                 "Trợ lý AI chưa được bật", HttpStatus.SERVICE_UNAVAILABLE, AI_UNAVAILABLE));
         assertWithinRateLimit(clientKey);
-        String message = aiChatRequest.message().strip();
+        String message = withoutToolMarker(aiChatRequest.message());
         List<AiChatHistoryMessageRequest> recentHistory = recentHistory(aiChatRequest.history());
         List<KnowledgeMatchResponse> knowledgeMatchResponses = retrieveKnowledge(retrievalQuery(recentHistory, message));
 
@@ -65,12 +64,14 @@ public class AiChatService implements IAiChatService {
         recentHistory.forEach(aiChatHistoryMessageRequest -> messages.add(toMessage(aiChatHistoryMessageRequest)));
         messages.add(new UserMessage(message));
 
-        String reply = callModel(chatModel, new Prompt(messages));
+        AiToolSession aiToolSession = new AiToolSession();
+        String reply = aiToolCallingLoop.run(chatModel, messages, aiToolSession);
         List<KnowledgeSourceResponse> knowledgeSourceResponses = knowledgeMatchResponses.stream()
                 .map(knowledgeMatchResponse -> new KnowledgeSourceResponse(knowledgeMatchResponse.id(),
                         knowledgeMatchResponse.category(), knowledgeMatchResponse.title()))
                 .toList();
-        return new AiChatReplyResponse(reply, knowledgeSourceResponses);
+        return new AiChatReplyResponse(reply == null || reply.isBlank() ? FALLBACK_REPLY : reply.strip(),
+                knowledgeSourceResponses, aiToolSession.cards());
     }
 
     private void assertWithinRateLimit(String clientKey) {
@@ -122,24 +123,14 @@ public class AiChatService implements IAiChatService {
         }
     }
 
+    static String withoutToolMarker(String text) {
+        return text.replace(AiToolCallingLoop.TOOL_RESULT_MARKER, "").strip();
+    }
+
     private static Message toMessage(AiChatHistoryMessageRequest aiChatHistoryMessageRequest) {
-        String content = aiChatHistoryMessageRequest.content().strip();
+        String content = withoutToolMarker(aiChatHistoryMessageRequest.content());
         return aiChatHistoryMessageRequest.role() == AiChatRole.ASSISTANT
                 ? new AssistantMessage(content)
                 : new UserMessage(content);
-    }
-
-    private static String callModel(ChatModel chatModel, Prompt prompt) {
-        ChatResponse chatResponse;
-        try {
-            chatResponse = chatModel.call(prompt);
-        } catch (RuntimeException runtimeException) {
-            log.warn("Gọi model chat của trợ lý AI thất bại", runtimeException);
-            throw new AppException("Trợ lý đang bận, vui lòng thử lại sau ít phút", HttpStatus.SERVICE_UNAVAILABLE,
-                    AI_UNAVAILABLE);
-        }
-        Generation generation = chatResponse == null ? null : chatResponse.getResult();
-        String reply = generation == null || generation.getOutput() == null ? null : generation.getOutput().getText();
-        return reply == null || reply.isBlank() ? FALLBACK_REPLY : reply.strip();
     }
 }

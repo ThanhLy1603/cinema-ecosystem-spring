@@ -4,6 +4,10 @@ import com.cinema.common.exception.GlobalExceptionHandler;
 import com.cinema.config.security.SecurityConfig;
 import com.cinema.modules.ai.dto.request.AiChatRequest;
 import com.cinema.modules.ai.dto.response.AiChatReplyResponse;
+import com.cinema.modules.ai.dto.response.AiMovieCardResponse;
+import com.cinema.modules.movie.dto.response.MovieResponse;
+import com.cinema.modules.movie.enums.AgeRating;
+import com.cinema.modules.movie.enums.MovieStatus;
 import com.cinema.modules.ai.dto.response.AiStatusResponse;
 import com.cinema.modules.ai.service.interfaces.IAiChatService;
 import com.cinema.modules.ai.service.interfaces.IKnowledgeArticleService;
@@ -19,6 +23,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -51,8 +56,11 @@ class AiControllerTest {
     @Test
     void guestsCanReadTheStatusAndChat() throws Exception {
         when(aiChatService.getStatus()).thenReturn(new AiStatusResponse(true, "CinemaSphere"));
+        MovieResponse movieResponse = new MovieResponse(7L, "Lật Mặt 7", "lat-mat-7", null, 120,
+                LocalDate.of(2026, 11, 20), null, AgeRating.C13, null, null, null, MovieStatus.NOW_SHOWING, List.of(),
+                false);
         when(aiChatService.chat(eq("ip:127.0.0.1"), any(AiChatRequest.class)))
-                .thenReturn(new AiChatReplyResponse("Chào bạn", List.of()));
+                .thenReturn(new AiChatReplyResponse("Chào bạn", List.of(), List.of(new AiMovieCardResponse(movieResponse))));
 
         mockMvc.perform(get("/api/v1/ai/status"))
                 .andExpect(status().isOk())
@@ -60,7 +68,10 @@ class AiControllerTest {
         mockMvc.perform(post("/api/v1/ai/chat").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"message\":\"Xin chào\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.reply").value("Chào bạn"));
+                .andExpect(jsonPath("$.data.reply").value("Chào bạn"))
+                .andExpect(jsonPath("$.data.cards[0].type").value("MOVIE"))
+                .andExpect(jsonPath("$.data.cards[0].movie.slug").value("lat-mat-7"))
+                .andExpect(jsonPath("$.data.cards[0].cardKey").doesNotExist());
     }
 
     @Test
@@ -68,7 +79,7 @@ class AiControllerTest {
         when(jwtTokenProvider.parseAccessToken("customer"))
                 .thenReturn(Optional.of(new AuthenticatedUser(9L, "customer@example.test", List.of("ROLE_CUSTOMER"))));
         when(aiChatService.chat(eq("user:9"), any(AiChatRequest.class)))
-                .thenReturn(new AiChatReplyResponse("Chào bạn", List.of()));
+                .thenReturn(new AiChatReplyResponse("Chào bạn", List.of(), List.of()));
 
         mockMvc.perform(post("/api/v1/ai/chat").header("Authorization", "Bearer customer")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"Xin chào\"}"))

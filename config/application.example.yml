@@ -34,7 +34,7 @@ app:
 # Cách 2, Gemini qua cổng tương thích OpenAI (vector vẫn 1536 chiều):
 #   spring.ai.openai.base-url: https://generativelanguage.googleapis.com/v1beta/openai
 #   spring.ai.openai.chat.completions-path: /chat/completions
-#   spring.ai.openai.chat.options.model: gemini-2.5-flash
+#   spring.ai.openai.chat.options.model: gemini-3.5-flash-lite
 #   spring.ai.openai.embedding.embeddings-path: /embeddings
 #   spring.ai.openai.embedding.options.model: gemini-embedding-001
 # Đổi model embedding thì vào /admin/ai-knowledge bấm "Tạo lại vector" để tạo lại toàn bộ.
