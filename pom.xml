@@ -6,7 +6,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>3.3.5</version>
+		<version>3.5.16</version>
 		<relativePath/>
 	</parent>
 	
@@ -14,19 +14,32 @@
 	<artifactId>cinema-ecosystem-spring</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>cinema-ecosystem-spring</name>
-	<description>Cinema Ecosystem Backend Modular Monolith Spring Boot 3.3</description>
+	<description>Cinema Ecosystem Backend Modular Monolith Spring Boot 3.5</description>
 	
 	<properties>
 		<java.version>21</java.version>
 		<maven.compiler.source>21</maven.compiler.source>
 		<maven.compiler.target>21</maven.compiler.target>
-		<redisson.version>3.31.0</redisson.version>
+		<redisson.version>3.52.0</redisson.version>
+		<spring-ai.version>1.1.8</spring-ai.version>
 		<jjwt.version>0.12.5</jjwt.version>
 		<zxing.version>3.5.3</zxing.version>
 		<poi.version>5.4.1</poi.version>
 		<lombok.version>1.18.36</lombok.version>
 	</properties>
 	
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>org.springframework.ai</groupId>
+				<artifactId>spring-ai-bom</artifactId>
+				<version>${spring-ai.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
+
 	<dependencies>
 		<!-- Web & REST -->
 		<dependency>
@@ -135,6 +148,12 @@
 			<groupId>org.apache.poi</groupId>
 			<artifactId>poi-ooxml</artifactId>
 			<version>${poi.version}</version>
+		</dependency>
+
+		<!-- Spring AI: chat và embedding qua API tương thích OpenAI (OpenAI, Gemini) -->
+		<dependency>
+			<groupId>org.springframework.ai</groupId>
+			<artifactId>spring-ai-starter-model-openai</artifactId>
 		</dependency>
 
 		<!-- Lombok -->

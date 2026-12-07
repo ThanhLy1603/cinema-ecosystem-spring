@@ -1,0 +1,208 @@
+package com.cinema.modules.ai.service;
+
+import com.cinema.common.exception.AppException;
+import com.cinema.common.ratelimit.RateLimiter;
+import com.cinema.config.properties.AiProperties;
+import com.cinema.modules.ai.dto.request.AiChatHistoryMessageRequest;
+import com.cinema.modules.ai.dto.request.AiChatRequest;
+import com.cinema.modules.ai.dto.response.AiChatReplyResponse;
+import com.cinema.modules.ai.dto.response.KnowledgeMatchResponse;
+import com.cinema.modules.ai.enums.AiChatRole;
+import com.cinema.modules.ai.enums.KnowledgeCategory;
+import com.cinema.modules.ai.service.interfaces.IKnowledgeRetrievalService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.http.HttpStatus;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class AiChatServiceTest {
+
+    private static final AiProperties AI_PROPERTIES =
+            new AiProperties("CinemaSphere", "text-embedding-3-small", 1536, 4, 0.35, 4, 6, 80, 50);
+
+    @Mock
+    private AiModelProvider aiModelProvider;
+
+    @Mock
+    private IKnowledgeRetrievalService knowledgeRetrievalService;
+
+    @Mock
+    private RateLimiter rateLimiter;
+
+    @Mock
+    private ChatModel chatModel;
+
+    private AiChatService aiChatService;
+
+    @BeforeEach
+    void setUp() {
+        AiPromptBuilder aiPromptBuilder = new AiPromptBuilder(AI_PROPERTIES,
+                Clock.fixed(Instant.parse("2026-12-06T18:30:00Z"), ZoneOffset.UTC));
+        aiChatService = new AiChatService(aiModelProvider, knowledgeRetrievalService, aiPromptBuilder, rateLimiter,
+                AI_PROPERTIES);
+    }
+
+    @Test
+    void refusesWhenNoChatModelIsConfigured() {
+        when(aiModelProvider.chatModel()).thenReturn(Optional.empty());
+
+        AppException appException = assertThrows(AppException.class,
+                () -> aiChatService.chat("ip:1", new AiChatRequest("Xin chào", null)));
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, appException.getStatus());
+        assertEquals("AI_UNAVAILABLE", appException.getErrorCode());
+        verifyNoInteractions(rateLimiter);
+    }
+
+    @Test
+    void rejectsClientsOverThePerMinuteLimitBeforeCallingTheModel() {
+        when(aiModelProvider.chatModel()).thenReturn(Optional.of(chatModel));
+        when(rateLimiter.tryAcquire("ai-chat:minute:user:5", 6, Duration.ofMinutes(1))).thenReturn(false);
+
+        AppException appException = assertThrows(AppException.class,
+                () -> aiChatService.chat("user:5", new AiChatRequest("Xin chào", null)));
+
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, appException.getStatus());
+        assertEquals("AI_RATE_LIMITED", appException.getErrorCode());
+        verifyNoInteractions(chatModel);
+    }
+
+    @Test
+    void groundsTheAnswerOnRetrievedKnowledgeAndReturnsItsSources() {
+        allowChat();
+        when(aiModelProvider.isEmbeddingAvailable()).thenReturn(true);
+        KnowledgeMatchResponse knowledgeMatchResponse = new KnowledgeMatchResponse(3L, KnowledgeCategory.TICKET_POLICY,
+                "Thời gian giữ ghế", "Ghế được giữ 10 phút.", 0.8);
+        when(knowledgeRetrievalService.findRelevant("Giữ ghế bao lâu?", 4, 0.35))
+                .thenReturn(List.of(knowledgeMatchResponse));
+        when(chatModel.call(any(Prompt.class))).thenReturn(reply("  Ghế được giữ 10 phút.  "));
+
+        AiChatReplyResponse aiChatReplyResponse =
+                aiChatService.chat("ip:1", new AiChatRequest("  Giữ ghế bao lâu?  ", List.of()));
+
+        assertEquals("Ghế được giữ 10 phút.", aiChatReplyResponse.reply());
+        assertEquals(1, aiChatReplyResponse.sources().size());
+        assertEquals(3L, aiChatReplyResponse.sources().getFirst().id());
+        Message systemMessage = capturePrompt().getInstructions().getFirst();
+        assertEquals(MessageType.SYSTEM, systemMessage.getMessageType());
+        assertTrue(systemMessage.getText().contains("[1] Chính sách vé - Thời gian giữ ghế\nGhế được giữ 10 phút."));
+        assertTrue(systemMessage.getText().contains("07/12/2026"));
+    }
+
+    @Test
+    void keepsOnlyRecentHistoryStartingFromAUserTurnAndUsesItForRetrieval() {
+        allowChat();
+        when(aiModelProvider.isEmbeddingAvailable()).thenReturn(true);
+        when(knowledgeRetrievalService.findRelevant(anyString(), anyInt(), anyDouble())).thenReturn(List.of());
+        when(chatModel.call(any(Prompt.class))).thenReturn(reply("Được ạ"));
+        List<AiChatHistoryMessageRequest> history = List.of(
+                new AiChatHistoryMessageRequest(AiChatRole.USER, "câu rất cũ"),
+                new AiChatHistoryMessageRequest(AiChatRole.ASSISTANT, "trả lời cũ"),
+                new AiChatHistoryMessageRequest(AiChatRole.ASSISTANT, "lời chào"),
+                new AiChatHistoryMessageRequest(AiChatRole.USER, "Tích điểm thế nào?"),
+                new AiChatHistoryMessageRequest(AiChatRole.ASSISTANT, "5% giá trị đơn"));
+
+        aiChatService.chat("ip:1", new AiChatRequest("Còn dùng điểm?", history));
+
+        verify(knowledgeRetrievalService).findRelevant(eq("Tích điểm thế nào?\nCòn dùng điểm?"), eq(4), eq(0.35));
+        List<Message> messages = capturePrompt().getInstructions();
+        assertEquals(List.of(MessageType.SYSTEM, MessageType.USER, MessageType.ASSISTANT, MessageType.USER),
+                messages.stream().map(Message::getMessageType).toList());
+        assertEquals("Tích điểm thế nào?", messages.get(1).getText());
+        assertEquals("Còn dùng điểm?", messages.get(3).getText());
+    }
+
+    @Test
+    void answersWithoutDocumentsWhenKnowledgeSearchFails() {
+        allowChat();
+        when(aiModelProvider.isEmbeddingAvailable()).thenReturn(true);
+        when(knowledgeRetrievalService.findRelevant(anyString(), anyInt(), anyDouble()))
+                .thenThrow(new IllegalStateException("embedding down"));
+        when(chatModel.call(any(Prompt.class))).thenReturn(reply("Mình chưa có thông tin này."));
+
+        AiChatReplyResponse aiChatReplyResponse = aiChatService.chat("ip:1", new AiChatRequest("Hỏi", null));
+
+        assertEquals("Mình chưa có thông tin này.", aiChatReplyResponse.reply());
+        assertTrue(aiChatReplyResponse.sources().isEmpty());
+        assertTrue(capturePrompt().getInstructions().getFirst().getText()
+                .contains("Không tìm thấy tài liệu phù hợp với câu hỏi."));
+    }
+
+    @Test
+    void skipsRetrievalWhenNoEmbeddingModelIsConfigured() {
+        allowChat();
+        when(aiModelProvider.isEmbeddingAvailable()).thenReturn(false);
+        when(chatModel.call(any(Prompt.class))).thenReturn(reply("Chào bạn"));
+
+        aiChatService.chat("ip:1", new AiChatRequest("Xin chào", null));
+
+        verify(knowledgeRetrievalService, never()).findRelevant(anyString(), anyInt(), anyDouble());
+    }
+
+    @Test
+    void mapsModelErrorsToServiceUnavailable() {
+        allowChat();
+        when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("timeout"));
+
+        AppException appException = assertThrows(AppException.class,
+                () -> aiChatService.chat("ip:1", new AiChatRequest("Xin chào", null)));
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, appException.getStatus());
+        assertEquals("AI_UNAVAILABLE", appException.getErrorCode());
+    }
+
+    @Test
+    void usesAFallbackWhenTheModelReturnsNothing() {
+        allowChat();
+        when(chatModel.call(any(Prompt.class))).thenReturn(reply("   "));
+
+        assertEquals(AiChatService.FALLBACK_REPLY,
+                aiChatService.chat("ip:1", new AiChatRequest("Xin chào", null)).reply());
+    }
+
+    private void allowChat() {
+        when(aiModelProvider.chatModel()).thenReturn(Optional.of(chatModel));
+        when(rateLimiter.tryAcquire(anyString(), anyInt(), any(Duration.class))).thenReturn(true);
+    }
+
+    private Prompt capturePrompt() {
+        ArgumentCaptor<Prompt> promptCaptor = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel).call(promptCaptor.capture());
+        return promptCaptor.getValue();
+    }
+
+    private static ChatResponse reply(String text) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
+    }
+}

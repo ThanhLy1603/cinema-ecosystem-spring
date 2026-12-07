@@ -15,10 +15,12 @@ import com.cinema.modules.booking.enums.CheckInResultCode;
 import com.cinema.modules.booking.service.interfaces.IBookingExceptionService;
 import com.cinema.modules.booking.service.interfaces.IOperationsHistoryService;
 import com.cinema.modules.staff.dto.response.RevenueReportResponse;
+import com.cinema.modules.staff.dto.response.StatisticsReportResponse;
 import com.cinema.modules.staff.dto.response.ShiftReportResponse;
 import com.cinema.modules.staff.dto.response.ShiftResponse;
 import com.cinema.modules.staff.service.interfaces.IStaffRevenueService;
 import com.cinema.modules.staff.service.interfaces.IStaffShiftService;
+import com.cinema.modules.staff.service.StatisticsReportService;
 import com.cinema.modules.booking.dto.response.RefundCaseResponse;
 import com.cinema.modules.booking.service.interfaces.IRefundCaseService;
 import jakarta.validation.Valid;
@@ -48,6 +50,7 @@ public class AdminOperationsController {
     private final IStaffRevenueService staffRevenueService;
     private final IStaffShiftService staffShiftService;
     private final IRefundCaseService refundCaseService;
+    private final StatisticsReportService statisticsReportService;
 
     @GetMapping("/scan-logs")
     public ResponseEntity<ApiResponse<PageResponse<OperationsScanLogResponse>>> findScanLogs(
@@ -98,6 +101,16 @@ public class AdminOperationsController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return ResponseEntity.ok(ApiResponse.success(staffRevenueService.findRevenueReport(
                 authenticatedUser.userId(), cinemaId, startOf(from), endOf(to))));
+    }
+
+    @GetMapping("/statistics")
+    public ResponseEntity<ApiResponse<StatisticsReportResponse>> findStatistics(
+            @AuthenticationPrincipal AuthenticatedUser authenticatedUser,
+            @RequestParam(required = false) Long cinemaId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ResponseEntity.ok(ApiResponse.success(
+                statisticsReportService.summarize(authenticatedUser.userId(), cinemaId, from, to)));
     }
 
     @GetMapping("/shifts")

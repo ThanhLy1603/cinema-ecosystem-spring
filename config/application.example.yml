@@ -25,3 +25,23 @@ app:
       pay-url: https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
       return-url: http://localhost:3000/payment/result
       simulator-enabled: false
+
+# Trợ lý AI (tùy chọn). Bỏ trống thì trợ lý tắt, các phân hệ khác vẫn chạy bình thường.
+# Cách 1, OpenAI:
+#   spring.ai.model.chat: openai
+#   spring.ai.model.embedding: openai
+#   spring.ai.openai.api-key: <khóa API của OpenAI>
+# Cách 2, Gemini qua cổng tương thích OpenAI (vector vẫn 1536 chiều):
+#   spring.ai.openai.base-url: https://generativelanguage.googleapis.com/v1beta/openai
+#   spring.ai.openai.chat.completions-path: /chat/completions
+#   spring.ai.openai.chat.options.model: gemini-2.5-flash
+#   spring.ai.openai.embedding.embeddings-path: /embeddings
+#   spring.ai.openai.embedding.options.model: gemini-embedding-001
+# Đổi model embedding thì vào /admin/ai-knowledge bấm "Tạo lại vector" để tạo lại toàn bộ.
+#spring:
+#  ai:
+#    model:
+#      chat: openai
+#      embedding: openai
+#    openai:
+#      api-key: <khóa API>

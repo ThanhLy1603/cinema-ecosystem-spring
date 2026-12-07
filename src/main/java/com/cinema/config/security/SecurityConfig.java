@@ -44,7 +44,12 @@ public class SecurityConfig {
             "/api/v1/cinemas/**",
             "/api/v1/halls/**",
             "/api/v1/seat-types/**",
-            "/api/v1/showtimes/**"
+            "/api/v1/showtimes/**",
+            "/api/v1/ai/status"
+    };
+
+    private static final String[] PUBLIC_POST_ENDPOINTS = {
+            "/api/v1/ai/chat"
     };
 
     private static final String[] STAFF_MANAGER_ONLY_ENDPOINTS = {
@@ -91,9 +96,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/movies/*/reviews/me").authenticated()
                         .requestMatchers(HttpMethod.GET, PUBLIC_READ_ENDPOINTS).permitAll()
                         .requestMatchers(HttpMethod.GET, PUBLIC_GATEWAY_CALLBACK_ENDPOINTS).permitAll()
+                        .requestMatchers(HttpMethod.POST, PUBLIC_POST_ENDPOINTS).permitAll()
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
                         .requestMatchers("/api/v1/admin/community/blog", "/api/v1/admin/community/blog/**")
                         .hasAuthority(Role.ADMIN)
+                        .requestMatchers("/api/v1/admin/ai/**").hasAuthority(Role.ADMIN)
                         .requestMatchers("/api/v1/admin/**").hasAnyAuthority(Role.ADMIN, Role.MANAGER)
                         .requestMatchers(HttpMethod.POST, STAFF_MANAGER_ONLY_ENDPOINTS).hasAnyAuthority(Role.ADMIN, Role.MANAGER)
                         .requestMatchers("/api/v1/staff/**").hasAnyAuthority(Role.STAFF, Role.MANAGER, Role.ADMIN)

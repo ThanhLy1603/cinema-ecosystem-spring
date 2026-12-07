@@ -52,6 +52,43 @@ spring:
       port: ${REDIS_PORT:6379}
       timeout: 5000ms
 
+  http:
+    client:
+      connect-timeout: 5s
+      read-timeout: 60s
+
+  # Trợ lý AI (Phase 8). Mặc định tắt: đặt AI_CHAT_PROVIDER=openai và AI_EMBEDDING_PROVIDER=openai
+  # cùng AI_API_KEY để bật. Gemini dùng cổng tương thích OpenAI, xem config/application.example.yml.
+  ai:
+    model:
+      chat: ${AI_CHAT_PROVIDER:none}
+      embedding: ${AI_EMBEDDING_PROVIDER:none}
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
+    retry:
+      max-attempts: 2
+      on-client-errors: false
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 4s
+    openai:
+      api-key: ${AI_API_KEY:}
+      base-url: ${AI_BASE_URL:https://api.openai.com}
+      chat:
+        completions-path: ${AI_CHAT_COMPLETIONS_PATH:/v1/chat/completions}
+        options:
+          model: ${AI_CHAT_MODEL:gpt-4o-mini}
+          temperature: 0.3
+      embedding:
+        embeddings-path: ${AI_EMBEDDINGS_PATH:/v1/embeddings}
+        options:
+          model: ${AI_EMBEDDING_MODEL:text-embedding-3-small}
+          dimensions: 1536
+
 app:
   receipt:
     directory: ${RECEIPT_DIR:../Receipt_Cinema}
@@ -75,6 +112,15 @@ app:
     api-secret: ${CLOUDINARY_API_SECRET:}
   google:
     client-id: ${GOOGLE_CLIENT_ID:115438259381-urao23pd5ef6utl2an4rekritsmcf7hl.apps.googleusercontent.com}
+  ai:
+    embedding-model: ${spring.ai.openai.embedding.options.model}
+    embedding-dimensions: ${spring.ai.openai.embedding.options.dimensions}
+    retrieval-top-k: 4
+    min-similarity: 0.35
+    max-history-messages: 10
+    chat-messages-per-minute: 6
+    chat-messages-per-day: 80
+    reindex-batch-size: 50
   mail:
     from: ${MAIL_FROM:CinemaSphere <lynguyenthanh1603@gmail.com>}
     frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:3000}
