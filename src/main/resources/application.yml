@@ -121,6 +121,8 @@ app:
     chat-messages-per-minute: 6
     chat-messages-per-day: 80
     reindex-batch-size: 50
+    # Model dự phòng, cách nhau dấu phẩy: dùng khi model chính quá tải (503) hoặc hết hạn mức (429).
+    fallback-chat-models: ${AI_FALLBACK_CHAT_MODELS:}
   mail:
     from: ${MAIL_FROM:CinemaSphere <lynguyenthanh1603@gmail.com>}
     frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:3000}

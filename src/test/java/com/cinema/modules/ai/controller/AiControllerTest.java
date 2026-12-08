@@ -9,7 +9,9 @@ import com.cinema.modules.movie.dto.response.MovieResponse;
 import com.cinema.modules.movie.enums.AgeRating;
 import com.cinema.modules.movie.enums.MovieStatus;
 import com.cinema.modules.ai.dto.response.AiStatusResponse;
+import com.cinema.modules.ai.service.interfaces.IAiChatHistoryService;
 import com.cinema.modules.ai.service.interfaces.IAiChatService;
+import com.cinema.modules.ai.dto.response.AiChatSessionResponse;
 import com.cinema.modules.ai.service.interfaces.IKnowledgeArticleService;
 import com.cinema.modules.auth.security.AuthenticatedUser;
 import com.cinema.modules.auth.security.JwtAuthenticationFilter;
@@ -23,21 +25,26 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({AiChatController.class, AdminAiKnowledgeController.class})
-@ContextConfiguration(classes = {AiChatController.class, AdminAiKnowledgeController.class, SecurityConfig.class,
+@WebMvcTest({AiChatController.class, AiChatSessionController.class, AdminAiKnowledgeController.class})
+@ContextConfiguration(classes = {AiChatController.class, AiChatSessionController.class, AdminAiKnowledgeController.class,
+        SecurityConfig.class,
         GlobalExceptionHandler.class, JwtAuthenticationFilter.class, RestSecurityErrorHandler.class})
 class AiControllerTest {
 
@@ -46,6 +53,9 @@ class AiControllerTest {
 
     @MockBean
     private IAiChatService aiChatService;
+
+    @MockBean
+    private IAiChatHistoryService aiChatHistoryService;
 
     @MockBean
     private IKnowledgeArticleService knowledgeArticleService;
@@ -59,8 +69,8 @@ class AiControllerTest {
         MovieResponse movieResponse = new MovieResponse(7L, "Lật Mặt 7", "lat-mat-7", null, 120,
                 LocalDate.of(2026, 11, 20), null, AgeRating.C13, null, null, null, MovieStatus.NOW_SHOWING, List.of(),
                 false);
-        when(aiChatService.chat(eq("ip:127.0.0.1"), any(AiChatRequest.class)))
-                .thenReturn(new AiChatReplyResponse("Chào bạn", List.of(), List.of(new AiMovieCardResponse(movieResponse))));
+        when(aiChatService.chat(eq("ip:127.0.0.1"), isNull(), any(AiChatRequest.class)))
+                .thenReturn(new AiChatReplyResponse("Chào bạn", List.of(), List.of(new AiMovieCardResponse(movieResponse)), null));
 
         mockMvc.perform(get("/api/v1/ai/status"))
                 .andExpect(status().isOk())
@@ -78,12 +88,13 @@ class AiControllerTest {
     void signedInCustomersAreRateLimitedByAccount() throws Exception {
         when(jwtTokenProvider.parseAccessToken("customer"))
                 .thenReturn(Optional.of(new AuthenticatedUser(9L, "customer@example.test", List.of("ROLE_CUSTOMER"))));
-        when(aiChatService.chat(eq("user:9"), any(AiChatRequest.class)))
-                .thenReturn(new AiChatReplyResponse("Chào bạn", List.of(), List.of()));
+        when(aiChatService.chat(eq("user:9"), eq(9L), any(AiChatRequest.class)))
+                .thenReturn(new AiChatReplyResponse("Chào bạn", List.of(), List.of(), 31L));
 
         mockMvc.perform(post("/api/v1/ai/chat").header("Authorization", "Bearer customer")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"Xin chào\"}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sessionId").value(31));
     }
 
     @Test
@@ -110,5 +121,23 @@ class AiControllerTest {
         mockMvc.perform(post("/api/v1/admin/ai/knowledge/reindex").header("Authorization", "Bearer manager"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(knowledgeArticleService);
+    }
+
+    @Test
+    void chatHistoryBelongsToTheSignedInAccount() throws Exception {
+        when(jwtTokenProvider.parseAccessToken("customer"))
+                .thenReturn(Optional.of(new AuthenticatedUser(9L, "customer@example.test", List.of("ROLE_CUSTOMER"))));
+        when(aiChatHistoryService.listSessions(9L)).thenReturn(List.of(new AiChatSessionResponse(31L,
+                "Tối nay có phim gì?", Instant.parse("2026-12-07T10:00:00Z"), Instant.parse("2026-12-07T10:05:00Z"))));
+
+        mockMvc.perform(get("/api/v1/ai/sessions"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/ai/sessions").header("Authorization", "Bearer customer"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].title").value("Tối nay có phim gì?"));
+        mockMvc.perform(delete("/api/v1/ai/sessions/31").header("Authorization", "Bearer customer")
+                        .header("X-Requested-With", "XMLHttpRequest"))
+                .andExpect(status().isOk());
+        verify(aiChatHistoryService).deleteSession(9L, 31L);
     }
 }

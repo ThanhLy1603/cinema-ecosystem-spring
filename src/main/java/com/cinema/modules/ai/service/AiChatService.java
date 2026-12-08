@@ -10,6 +10,7 @@ import com.cinema.modules.ai.dto.response.AiStatusResponse;
 import com.cinema.modules.ai.dto.response.KnowledgeMatchResponse;
 import com.cinema.modules.ai.dto.response.KnowledgeSourceResponse;
 import com.cinema.modules.ai.enums.AiChatRole;
+import com.cinema.modules.ai.service.interfaces.IAiChatHistoryService;
 import com.cinema.modules.ai.service.interfaces.IAiChatService;
 import com.cinema.modules.ai.service.interfaces.IKnowledgeRetrievalService;
 import com.cinema.modules.ai.tool.AiToolSession;
@@ -44,6 +45,7 @@ public class AiChatService implements IAiChatService {
     private final RateLimiter rateLimiter;
     private final AiProperties aiProperties;
     private final AiToolCallingLoop aiToolCallingLoop;
+    private final IAiChatHistoryService aiChatHistoryService;
 
     @Override
     public AiStatusResponse getStatus() {
@@ -51,12 +53,12 @@ public class AiChatService implements IAiChatService {
     }
 
     @Override
-    public AiChatReplyResponse chat(String clientKey, AiChatRequest aiChatRequest) {
+    public AiChatReplyResponse chat(String clientKey, Long userId, AiChatRequest aiChatRequest) {
         ChatModel chatModel = aiModelProvider.chatModel().orElseThrow(() -> new AppException(
                 "Trợ lý AI chưa được bật", HttpStatus.SERVICE_UNAVAILABLE, AI_UNAVAILABLE));
         assertWithinRateLimit(clientKey);
         String message = withoutToolMarker(aiChatRequest.message());
-        List<AiChatHistoryMessageRequest> recentHistory = recentHistory(aiChatRequest.history());
+        List<AiChatHistoryMessageRequest> recentHistory = recentHistory(loadHistory(userId, aiChatRequest));
         List<KnowledgeMatchResponse> knowledgeMatchResponses = retrieveKnowledge(retrievalQuery(recentHistory, message));
 
         List<Message> messages = new ArrayList<>();
@@ -65,13 +67,38 @@ public class AiChatService implements IAiChatService {
         messages.add(new UserMessage(message));
 
         AiToolSession aiToolSession = new AiToolSession();
-        String reply = aiToolCallingLoop.run(chatModel, messages, aiToolSession);
+        String reply = aiToolCallingLoop.run(chatModel, messages, aiToolSession, userId);
         List<KnowledgeSourceResponse> knowledgeSourceResponses = knowledgeMatchResponses.stream()
                 .map(knowledgeMatchResponse -> new KnowledgeSourceResponse(knowledgeMatchResponse.id(),
                         knowledgeMatchResponse.category(), knowledgeMatchResponse.title()))
                 .toList();
-        return new AiChatReplyResponse(reply == null || reply.isBlank() ? FALLBACK_REPLY : reply.strip(),
-                knowledgeSourceResponses, aiToolSession.cards());
+        AiChatReplyResponse aiChatReplyResponse = new AiChatReplyResponse(
+                reply == null || reply.isBlank() ? FALLBACK_REPLY : reply.strip(),
+                knowledgeSourceResponses, aiToolSession.cards(), aiChatRequest.sessionId());
+        return userId == null ? aiChatReplyResponse : saveExchange(userId, message, aiChatReplyResponse);
+    }
+
+    private List<AiChatHistoryMessageRequest> loadHistory(Long userId, AiChatRequest aiChatRequest) {
+        if (userId == null) {
+            return aiChatRequest.history();
+        }
+        if (aiChatRequest.sessionId() == null) {
+            return List.of();
+        }
+        return aiChatHistoryService.loadRecentHistory(userId, aiChatRequest.sessionId(),
+                Math.max(0, aiProperties.maxHistoryMessages()));
+    }
+
+    private AiChatReplyResponse saveExchange(Long userId, String message, AiChatReplyResponse aiChatReplyResponse) {
+        try {
+            Long sessionId = aiChatHistoryService.saveExchange(userId, aiChatReplyResponse.sessionId(), message,
+                    aiChatReplyResponse);
+            return new AiChatReplyResponse(aiChatReplyResponse.reply(), aiChatReplyResponse.sources(),
+                    aiChatReplyResponse.cards(), sessionId);
+        } catch (RuntimeException runtimeException) {
+            log.warn("Không lưu được lịch sử trò chuyện với trợ lý AI", runtimeException);
+            return aiChatReplyResponse;
+        }
     }
 
     private void assertWithinRateLimit(String clientKey) {

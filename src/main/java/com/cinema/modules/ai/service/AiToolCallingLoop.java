@@ -1,8 +1,11 @@
 package com.cinema.modules.ai.service;
 
 import com.cinema.common.exception.AppException;
+import com.cinema.config.properties.AiProperties;
+import com.cinema.modules.ai.tool.AiBookingTools;
 import com.cinema.modules.ai.tool.AiCinemaTools;
 import com.cinema.modules.ai.tool.AiToolSession;
+import com.cinema.modules.ai.tool.AiToolSupport;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +19,8 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.retry.NonTransientAiException;
+import org.springframework.ai.retry.TransientAiException;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.http.HttpStatus;
@@ -40,25 +45,24 @@ public class AiToolCallingLoop {
             "Dựa vào kết quả trên để trả lời khách. Chỉ gọi thêm công cụ khi thật sự cần thông tin khác.";
 
     private final AiCinemaTools aiCinemaTools;
+    private final AiBookingTools aiBookingTools;
     private final ObjectMapper objectMapper;
+    private final AiProperties aiProperties;
 
-    public String run(ChatModel chatModel, List<Message> messages, AiToolSession aiToolSession) {
-        ToolCallback[] toolCallbacks = ToolCallbacks.from(aiCinemaTools);
+    public String run(ChatModel chatModel, List<Message> messages, AiToolSession aiToolSession, Long userId) {
+        ToolCallback[] toolCallbacks = ToolCallbacks.from(aiCinemaTools, aiBookingTools);
         Map<String, ToolCallback> toolCallbacksByName = Arrays.stream(toolCallbacks)
                 .collect(Collectors.toMap(toolCallback -> toolCallback.getToolDefinition().name(), Function.identity()));
-        ToolCallingChatOptions toolCallingChatOptions = ToolCallingChatOptions.builder()
-                .toolCallbacks(toolCallbacks)
-                .internalToolExecutionEnabled(false)
-                .build();
-        ToolCallingChatOptions answerOnlyChatOptions = ToolCallingChatOptions.builder()
-                .internalToolExecutionEnabled(false)
-                .build();
-        ToolContext toolContext = new ToolContext(Map.of(AiCinemaTools.SESSION_KEY, aiToolSession));
+        List<String> candidateModels = candidateModels();
+        ToolContext toolContext = AiToolSupport.toolContext(aiToolSession, userId);
         List<Message> conversationMessages = new ArrayList<>(messages);
+        int modelIndex = 0;
         for (int round = 0; round <= MAX_TOOL_ROUNDS; round++) {
             boolean toolsAllowed = round < MAX_TOOL_ROUNDS;
-            AssistantMessage assistantMessage = callModel(chatModel,
-                    new Prompt(conversationMessages, toolsAllowed ? toolCallingChatOptions : answerOnlyChatOptions));
+            AiModelReply aiModelReply = callModel(chatModel, conversationMessages,
+                    toolsAllowed ? toolCallbacks : null, candidateModels, modelIndex);
+            modelIndex = aiModelReply.modelIndex();
+            AssistantMessage assistantMessage = aiModelReply.assistantMessage();
             if (assistantMessage == null || !assistantMessage.hasToolCalls() || !toolsAllowed) {
                 return assistantMessage == null ? null : assistantMessage.getText();
             }
@@ -66,6 +70,13 @@ public class AiToolCallingLoop {
                     executeToolCalls(assistantMessage.getToolCalls(), toolCallbacksByName, toolContext, aiToolSession)));
         }
         return null;
+    }
+
+    private List<String> candidateModels() {
+        List<String> candidateModels = new ArrayList<>();
+        candidateModels.add(null);
+        candidateModels.addAll(aiProperties.fallbackChatModelNames());
+        return candidateModels;
     }
 
     private String executeToolCalls(
@@ -116,16 +127,49 @@ public class AiToolCallingLoop {
         }
     }
 
-    private static AssistantMessage callModel(ChatModel chatModel, Prompt prompt) {
-        ChatResponse chatResponse;
-        try {
-            chatResponse = chatModel.call(prompt);
-        } catch (RuntimeException runtimeException) {
-            log.warn("Gọi model chat của trợ lý AI thất bại", runtimeException);
-            throw new AppException("Trợ lý đang bận, vui lòng thử lại sau ít phút", HttpStatus.SERVICE_UNAVAILABLE,
-                    AiChatService.AI_UNAVAILABLE);
+    private static AiModelReply callModel(
+            ChatModel chatModel,
+            List<Message> conversationMessages,
+            ToolCallback[] toolCallbacks,
+            List<String> candidateModels,
+            int firstModelIndex) {
+        for (int modelIndex = firstModelIndex; modelIndex < candidateModels.size(); modelIndex++) {
+            String model = candidateModels.get(modelIndex);
+            ToolCallingChatOptions.Builder optionsBuilder = ToolCallingChatOptions.builder()
+                    .internalToolExecutionEnabled(false)
+                    .model(model);
+            if (toolCallbacks != null) {
+                optionsBuilder.toolCallbacks(toolCallbacks);
+            }
+            try {
+                ChatResponse chatResponse = chatModel.call(new Prompt(conversationMessages, optionsBuilder.build()));
+                Generation generation = chatResponse == null ? null : chatResponse.getResult();
+                return new AiModelReply(generation == null ? null : generation.getOutput(), modelIndex);
+            } catch (RuntimeException runtimeException) {
+                boolean hasNextModel = modelIndex + 1 < candidateModels.size();
+                if (hasNextModel && isOverloaded(runtimeException)) {
+                    log.warn("Model chat {} của trợ lý AI đang quá tải, chuyển sang model dự phòng {}: {}",
+                            model == null ? "mặc định" : model, candidateModels.get(modelIndex + 1),
+                            runtimeException.getMessage());
+                    continue;
+                }
+                log.warn("Gọi model chat của trợ lý AI thất bại", runtimeException);
+                throw new AppException("Trợ lý đang bận, vui lòng thử lại sau ít phút",
+                        HttpStatus.SERVICE_UNAVAILABLE, AiChatService.AI_UNAVAILABLE);
+            }
         }
-        Generation generation = chatResponse == null ? null : chatResponse.getResult();
-        return generation == null ? null : generation.getOutput();
+        throw new AppException("Trợ lý đang bận, vui lòng thử lại sau ít phút", HttpStatus.SERVICE_UNAVAILABLE,
+                AiChatService.AI_UNAVAILABLE);
+    }
+
+    static boolean isOverloaded(RuntimeException runtimeException) {
+        if (runtimeException instanceof TransientAiException) {
+            return true;
+        }
+        String message = runtimeException.getMessage();
+        return runtimeException instanceof NonTransientAiException && message != null && message.startsWith("HTTP 429");
+    }
+
+    private record AiModelReply(AssistantMessage assistantMessage, int modelIndex) {
     }
 }

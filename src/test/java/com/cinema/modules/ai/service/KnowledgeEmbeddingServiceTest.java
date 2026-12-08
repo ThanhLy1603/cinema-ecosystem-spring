@@ -51,7 +51,7 @@ class KnowledgeEmbeddingServiceTest {
     @BeforeEach
     void setUp() {
         knowledgeEmbeddingService = new KnowledgeEmbeddingService(aiKnowledgeArticleRepository, aiModelProvider,
-                new AiProperties("CinemaSphere", "test-model", 3, 4, 0.35, 10, 6, 80, 2),
+                new AiProperties("CinemaSphere", "test-model", 3, 4, 0.35, 10, 6, 80, 2, List.of()),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

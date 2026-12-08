@@ -34,7 +34,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -75,7 +74,7 @@ class AiCinemaToolsTest {
         aiCinemaTools = new AiCinemaTools(showtimePublicService, cinemaPublicService, moviePublicService,
                 seatSuggestionService, Clock.fixed(Instant.parse("2026-12-07T02:00:00Z"), ZoneOffset.UTC));
         aiToolSession = new AiToolSession();
-        toolContext = new ToolContext(Map.of(AiCinemaTools.SESSION_KEY, aiToolSession));
+        toolContext = AiToolSupport.toolContext(aiToolSession, null);
     }
 
     @Test

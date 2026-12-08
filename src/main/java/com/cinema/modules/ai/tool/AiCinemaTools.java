@@ -51,7 +51,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AiCinemaTools {
 
-    public static final String SESSION_KEY = "aiToolSession";
     static final int MAX_SEARCH_DAYS_AHEAD = 30;
     static final int MAX_CINEMAS = 10;
     static final int MAX_GROUPS = 6;
@@ -60,8 +59,8 @@ public class AiCinemaTools {
     static final int MAX_DESCRIPTION_LENGTH = 600;
     static final int MAX_LISTED_NAMES = 10;
     static final int MAX_LISTED_ACTORS = 6;
-    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter DATE_FORMATTER = AiToolSupport.DATE_FORMATTER;
+    private static final DateTimeFormatter TIME_FORMATTER = AiToolSupport.TIME_FORMATTER;
     private static final DateTimeFormatter INPUT_TIME_FORMATTER = DateTimeFormatter.ofPattern("H:mm");
 
     private final IShowtimePublicService showtimePublicService;
@@ -142,7 +141,7 @@ public class AiCinemaTools {
                 .limit(MAX_GROUPS)
                 .map(AiCinemaTools::limitShowtimes)
                 .toList();
-        session(toolContext).addCard(new AiShowtimeListCardResponse(showDate, shownAiShowtimeGroupResponses));
+        AiToolSupport.session(toolContext).addCard(new AiShowtimeListCardResponse(showDate, shownAiShowtimeGroupResponses));
         return describeShowtimes(showDate, filterDescription, shownAiShowtimeGroupResponses,
                 countShowtimes(aiShowtimeGroupResponses) - countShowtimes(shownAiShowtimeGroupResponses));
     }
@@ -172,7 +171,7 @@ public class AiCinemaTools {
         } catch (AppException appException) {
             return "Không lấy được thông tin phim \"" + movieResponse.title() + "\".";
         }
-        session(toolContext).addCard(new AiMovieCardResponse(movieResponse));
+        AiToolSupport.session(toolContext).addCard(new AiMovieCardResponse(movieResponse));
         List<String> otherTitles = matchedMovieResponses.stream().skip(1).map(MovieResponse::title).toList();
         return describeMovie(movieDetailResponse, otherTitles);
     }
@@ -214,7 +213,7 @@ public class AiCinemaTools {
                 .append("Suất showtimeId=").append(seatSuggestionResponse.showtimeId()).append(": phim ")
                 .append(seatSuggestionResponse.movieTitle()).append(", ").append(seatSuggestionResponse.cinemaName())
                 .append(", ").append(seatSuggestionResponse.hallName()).append(", ")
-                .append(formatStart(seatSuggestionResponse.startTime())).append(".\n");
+                .append(AiToolSupport.formatStart(seatSuggestionResponse.startTime())).append(".\n");
         String seatTypeName = seatSuggestionResponse.seatTypeCode() == null
                 ? "ghế đơn"
                 : seatTypeNames.getOrDefault(seatSuggestionResponse.seatTypeCode(), seatSuggestionResponse.seatTypeCode());
@@ -229,9 +228,10 @@ public class AiCinemaTools {
                     .append(". Có thể gợi ý khách giảm số ghế, đổi loại ghế hoặc chọn suất khác.")
                     .toString();
         }
-        session(toolContext).addCard(new AiSeatSuggestionCardResponse(seatSuggestionResponse));
+        AiToolSupport.session(toolContext).addCard(new AiSeatSuggestionCardResponse(seatSuggestionResponse));
         stringBuilder.append("Ưu tiên: ").append(seatSuggestionResponse.preference().getLabel())
-                .append(". Khách đang thấy thẻ gợi ý ghế bấm được để mở sơ đồ ghế với các ghế này được đánh dấu.\n");
+                .append(". Khách đang thấy thẻ gợi ý ghế bấm được để mở sơ đồ ghế với các ghế này được đánh dấu.")
+                .append(" Khi khách chốt một phương án, gọi proposeSeatHold với đúng các nhãn ghế đó.\n");
         List<SeatSuggestionOptionResponse> seatSuggestionOptionResponses = seatSuggestionResponse.options();
         for (int i = 0; i < seatSuggestionOptionResponses.size(); i++) {
             SeatSuggestionOptionResponse seatSuggestionOptionResponse = seatSuggestionOptionResponses.get(i);
@@ -454,18 +454,8 @@ public class AiCinemaTools {
                 : joinedNames;
     }
 
-    private static String formatStart(Instant startTime) {
-        return BusinessZone.toLocalTime(startTime).format(TIME_FORMATTER) + " ngày "
-                + BusinessZone.toLocalDate(startTime).format(DATE_FORMATTER);
-    }
-
     private static boolean isBlank(String text) {
         return text == null || text.isBlank();
-    }
-
-    private static AiToolSession session(ToolContext toolContext) {
-        Object aiToolSession = toolContext == null ? null : toolContext.getContext().get(SESSION_KEY);
-        return aiToolSession instanceof AiToolSession foundAiToolSession ? foundAiToolSession : new AiToolSession();
     }
 
     private LocalDate today() {

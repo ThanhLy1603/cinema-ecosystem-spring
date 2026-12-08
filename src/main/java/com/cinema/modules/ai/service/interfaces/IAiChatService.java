@@ -8,5 +8,5 @@ public interface IAiChatService {
 
     AiStatusResponse getStatus();
 
-    AiChatReplyResponse chat(String clientKey, AiChatRequest aiChatRequest);
+    AiChatReplyResponse chat(String clientKey, Long userId, AiChatRequest aiChatRequest);
 }

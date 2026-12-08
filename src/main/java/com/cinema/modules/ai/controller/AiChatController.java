@@ -37,6 +37,7 @@ public class AiChatController {
         String clientKey = authenticatedUser != null
                 ? "user:" + authenticatedUser.userId()
                 : "ip:" + httpServletRequest.getRemoteAddr();
-        return ResponseEntity.ok(ApiResponse.success(aiChatService.chat(clientKey, aiChatRequest)));
+        Long userId = authenticatedUser == null ? null : authenticatedUser.userId();
+        return ResponseEntity.ok(ApiResponse.success(aiChatService.chat(clientKey, userId, aiChatRequest)));
     }
 }

@@ -57,7 +57,7 @@ class KnowledgeArticleServiceTest {
     void setUp() {
         knowledgeArticleService = new KnowledgeArticleService(aiKnowledgeArticleRepository, knowledgeEmbeddingService,
                 knowledgeRetrievalService, aiModelProvider,
-                new AiProperties("CinemaSphere", EMBEDDING_MODEL, 1536, 4, 0.35, 10, 6, 80, 50),
+                new AiProperties("CinemaSphere", EMBEDDING_MODEL, 1536, 4, 0.35, 10, 6, 80, 50, List.of()),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
