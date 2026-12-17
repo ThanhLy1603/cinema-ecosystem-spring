@@ -50,7 +50,7 @@ class SeatSuggestionServiceTest {
     void returnsPricedOptionsAndCountsAvailableSeatsOfTheRequestedType() {
         Instant startTime = Instant.parse("2026-12-07T12:30:00Z");
         when(showtimeSeatMapService.getSeatMap(41L)).thenReturn(new ShowtimeSeatMapResponse(41L, 7L, "lat-mat-7",
-                "Lật Mặt 7", null, AgeRating.C13, 120, 1L, "Star Cineplex Landmark", 3L, "Phòng 1",
+                "Lật Mặt 7", null, null, AgeRating.C13, 120, 1L, "Star Cineplex Landmark", 3L, "Phòng 1",
                 ScreenType.SCREEN_2D, startTime, startTime.plusSeconds(7200), startTime.minusSeconds(3600),
                 List.of("A"), 4, List.of(
                         seat(1L, 1, "VIP", SeatAvailability.AVAILABLE, 95000),
@@ -116,7 +116,7 @@ class SeatSuggestionServiceTest {
 
     private static ShowtimeSeatMapResponse seatMap(ShowtimeSeatResponse... showtimeSeatResponses) {
         Instant startTime = Instant.parse("2026-12-07T12:30:00Z");
-        return new ShowtimeSeatMapResponse(41L, 7L, "lat-mat-7", "Lật Mặt 7", null, AgeRating.C13, 120, 1L,
+        return new ShowtimeSeatMapResponse(41L, 7L, "lat-mat-7", "Lật Mặt 7", null, null, AgeRating.C13, 120, 1L,
                 "Star Cineplex Landmark", 3L, "Phòng 1", ScreenType.SCREEN_2D, startTime, startTime.plusSeconds(7200),
                 startTime.minusSeconds(3600), List.of("A"), 4, List.of(showtimeSeatResponses));
     }

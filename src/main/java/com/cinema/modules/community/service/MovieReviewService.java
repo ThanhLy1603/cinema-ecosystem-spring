@@ -10,6 +10,8 @@ import com.cinema.modules.community.dto.response.RecentMovieReviewResponse;
 import com.cinema.modules.community.dto.response.ReviewReactionResponse;
 import com.cinema.modules.community.entity.MovieReview;
 import com.cinema.modules.community.enums.ReviewReactionType;
+import com.cinema.modules.community.enums.ReviewSort;
+import com.cinema.modules.community.repository.jdbc.MovieReviewQueryRepository;
 import com.cinema.modules.community.repository.jdbc.ReviewReactionRepository;
 import com.cinema.modules.community.repository.jpa.MovieReviewRepository;
 import com.cinema.modules.community.service.interfaces.IMovieReviewService;
@@ -17,13 +19,13 @@ import com.cinema.modules.movie.dto.response.MovieInfoResponse;
 import com.cinema.modules.movie.enums.MovieStatus;
 import com.cinema.modules.movie.service.interfaces.IMovieQueryService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,34 +36,48 @@ public class MovieReviewService implements IMovieReviewService {
 
     private static final int DEFAULT_PAGE_SIZE = 20;
     private static final int MAX_PAGE_SIZE = 100;
+    private static final int MIN_RATING = 1;
+    private static final int MAX_RATING = 10;
 
     private final MovieReviewRepository movieReviewRepository;
     private final ReviewReactionRepository reviewReactionRepository;
     private final IMovieQueryService movieQueryService;
     private final ITicketPurchaseQueryService ticketPurchaseQueryService;
     private final IUserQueryService userQueryService;
+    private final MovieReviewQueryRepository movieReviewQueryRepository;
 
     @Override
-    @Transactional(readOnly = true)
-    public PageResponse<MovieReviewResponse> findReviews(Long movieId, Long viewerId, int page, int size) {
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PageResponse<MovieReviewResponse> findReviews(
+            Long movieId, Long viewerId, ReviewSort reviewSort, Integer rating, int page, int size) {
         requirePublicMovie(movieId);
-        Page<MovieReview> movieReviewPage = movieReviewRepository.findRecentByMovieId(movieId, reviewPageRequest(page, size));
-        return PageResponse.of(movieReviewPage, toResponses(movieReviewPage.getContent(), viewerId));
+        validateRatingFilter(rating);
+        int pageIndex = pageIndex(page);
+        int pageSize = pageSize(size);
+        List<MovieReview> movieReviews = loadInOrder(movieReviewQueryRepository.findReviewIds(
+                movieId, rating, reviewSort, pageSize, (long) pageIndex * pageSize));
+        long totalElements = movieReviewQueryRepository.countReviews(movieId, rating);
+        return toPage(toResponses(movieReviews, viewerId), pageIndex, pageSize, totalElements);
     }
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public PageResponse<RecentMovieReviewResponse> findRecentReviews(int page, int size) {
-        Page<MovieReview> movieReviewPage = movieReviewRepository.findRecentPublicReviews(reviewPageRequest(page, size));
+    public PageResponse<RecentMovieReviewResponse> findRecentReviews(
+            Long movieId, Long viewerId, ReviewSort reviewSort, int page, int size) {
+        int pageIndex = pageIndex(page);
+        int pageSize = pageSize(size);
+        List<MovieReview> movieReviews = loadInOrder(movieReviewQueryRepository.findReviewIds(
+                movieId, null, reviewSort, pageSize, (long) pageIndex * pageSize));
+        long totalElements = movieReviewQueryRepository.countReviews(movieId, null);
         Map<Long, MovieInfoResponse> movieInfoResponses = movieQueryService.findMovieInfos(
-                movieReviewPage.getContent().stream().map(MovieReview::getMovieId).distinct().toList());
-        List<RecentMovieReviewResponse> recentMovieReviewResponses = toResponses(movieReviewPage.getContent(), null)
+                movieReviews.stream().map(MovieReview::getMovieId).distinct().toList());
+        List<RecentMovieReviewResponse> recentMovieReviewResponses = toResponses(movieReviews, viewerId)
                 .stream().map(movieReviewResponse -> {
                     MovieInfoResponse movieInfoResponse = movieInfoResponses.get(movieReviewResponse.movieId());
                     return new RecentMovieReviewResponse(movieReviewResponse, movieInfoResponse.title(),
                             movieInfoResponse.slug(), movieInfoResponse.posterUrl());
                 }).toList();
-        return PageResponse.of(movieReviewPage, recentMovieReviewResponses);
+        return toPage(recentMovieReviewResponses, pageIndex, pageSize, totalElements);
     }
 
     @Override
@@ -137,26 +153,55 @@ public class MovieReviewService implements IMovieReviewService {
                 .getOrDefault(reviewId, ReviewReactionResponse.EMPTY);
     }
 
-    private PageRequest reviewPageRequest(int page, int size) {
+    private static void validateRatingFilter(Integer rating) {
+        if (rating != null && (rating < MIN_RATING || rating > MAX_RATING)) {
+            throw new AppException("Điểm lọc phải từ 1 đến 10", HttpStatus.BAD_REQUEST, "INVALID_PARAMETER");
+        }
+    }
+
+    private static int pageIndex(int page) {
         int pageIndex = Math.max(page, 0);
-        int pageSize = size <= 0 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
-        if ((long) pageIndex * pageSize > Integer.MAX_VALUE) {
+        if ((long) pageIndex * MAX_PAGE_SIZE > Integer.MAX_VALUE) {
             throw new AppException("Số trang vượt quá giới hạn", HttpStatus.BAD_REQUEST, "INVALID_PARAMETER");
         }
-        return PageRequest.of(pageIndex, pageSize);
+        return pageIndex;
+    }
+
+    private static int pageSize(int size) {
+        return size <= 0 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
+    }
+
+    private static <T> PageResponse<T> toPage(List<T> content, int pageIndex, int pageSize, long totalElements) {
+        int totalPages = (int) ((totalElements + pageSize - 1) / pageSize);
+        return new PageResponse<>(content, pageIndex, pageSize, totalElements, totalPages);
+    }
+
+    private List<MovieReview> loadInOrder(List<Long> reviewIds) {
+        if (reviewIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Integer> positions = new HashMap<>();
+        for (int i = 0; i < reviewIds.size(); i++) {
+            positions.put(reviewIds.get(i), i);
+        }
+        return movieReviewRepository.findAllById(reviewIds).stream()
+                .sorted(Comparator.comparing(movieReview -> positions.get(movieReview.getId())))
+                .toList();
     }
 
     private List<MovieReviewResponse> toResponses(List<MovieReview> movieReviews, Long viewerId) {
         Map<Long, String> authorNames = userQueryService.findDisplayNames(
                 movieReviews.stream().map(MovieReview::getUserId).distinct().toList());
-        Map<Long, ReviewReactionResponse> reviewReactionResponses = reviewReactionRepository.findSummaries(
-                movieReviews.stream().map(MovieReview::getId).toList(), viewerId);
+        List<Long> reviewIds = movieReviews.stream().map(MovieReview::getId).toList();
+        Map<Long, ReviewReactionResponse> reviewReactionResponses = reviewReactionRepository.findSummaries(reviewIds, viewerId);
+        Map<Long, Long> commentCounts = movieReviewQueryRepository.countActiveComments(reviewIds);
         return movieReviews.stream()
                 .map(movieReview -> new MovieReviewResponse(
                         movieReview.getId(), movieReview.getMovieId(), authorNames.get(movieReview.getUserId()),
                         movieReview.getRating(), movieReview.getContent(), Boolean.TRUE.equals(movieReview.getVerifiedBuyer()),
                         movieReview.getUserId().equals(viewerId), movieReview.getCreatedAt(),
-                        reviewReactionResponses.getOrDefault(movieReview.getId(), ReviewReactionResponse.EMPTY)))
+                        reviewReactionResponses.getOrDefault(movieReview.getId(), ReviewReactionResponse.EMPTY),
+                        commentCounts.getOrDefault(movieReview.getId(), 0L)))
                 .toList();
     }
 }

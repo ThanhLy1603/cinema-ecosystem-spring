@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -126,6 +127,26 @@ class ShowtimeSeatMapServiceTest {
         ShowtimeSeatMapResponse showtimeSeatMapResponse = showtimeSeatMapService.getSeatMap(SHOWTIME_ID);
 
         assertEquals(SHOWTIME_ID, showtimeSeatMapResponse.showtimeId());
+        assertNull(showtimeSeatMapResponse.trailerUrl());
+    }
+
+    @Test
+    void seatMapCarriesTheTrailerUrlOfTheMovie() {
+        when(showtimeQueryService.findShowtimeInfo(SHOWTIME_ID))
+                .thenReturn(Optional.of(showtimeInfo(ShowtimeStatus.ACTIVE, NOW.plusSeconds(3600))));
+        when(cinemaPublicService.findPublicSeatLayout(HALL_ID)).thenReturn(new SeatLayoutResponse(
+                HALL_ID, 1L, "Phòng 1", ScreenType.SCREEN_2D, HallStatus.ACTIVE, 3L, List.of(), 0, List.of()));
+        when(movieQueryService.findMovieInfos(List.of(7L))).thenReturn(Map.of(7L, new MovieInfoResponse(
+                7L, "Phim", "phim", 120, AgeRating.C13, null, MovieStatus.NOW_SHOWING, false)));
+        when(movieQueryService.findTrailerUrl(7L)).thenReturn(Optional.of("https://youtu.be/abcdefghijk"));
+        when(cinemaQueryService.findCinemaNames(List.of(1L))).thenReturn(Map.of(1L, "Rạp A"));
+        when(dynamicPricingService.getShowtimePrices(SHOWTIME_ID)).thenReturn(new ShowtimePriceResponse(
+                SHOWTIME_ID, ScreenType.SCREEN_2D, NOW, new BigDecimal("90000"),
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of()));
+
+        ShowtimeSeatMapResponse showtimeSeatMapResponse = showtimeSeatMapService.getSeatMap(SHOWTIME_ID);
+
+        assertEquals("https://youtu.be/abcdefghijk", showtimeSeatMapResponse.trailerUrl());
     }
 
     @Test

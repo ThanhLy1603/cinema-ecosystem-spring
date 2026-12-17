@@ -12,6 +12,7 @@ public record ShowtimeSeatMapResponse(
         String movieSlug,
         String movieTitle,
         String posterUrl,
+        String trailerUrl,
         AgeRating rated,
         int durationMinutes,
         Long cinemaId,

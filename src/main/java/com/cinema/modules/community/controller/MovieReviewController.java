@@ -6,7 +6,10 @@ import com.cinema.modules.auth.security.AuthenticatedUser;
 import com.cinema.modules.community.dto.request.MovieReviewRequest;
 import com.cinema.modules.community.dto.request.ReviewReactionRequest;
 import com.cinema.modules.community.dto.response.MovieReviewResponse;
+import com.cinema.modules.community.dto.response.MovieReviewSummaryResponse;
 import com.cinema.modules.community.dto.response.ReviewReactionResponse;
+import com.cinema.modules.community.enums.ReviewSort;
+import com.cinema.modules.community.service.interfaces.IMovieRatingService;
 import com.cinema.modules.community.service.interfaces.IMovieReviewService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,16 +33,25 @@ import org.springframework.web.bind.annotation.RestController;
 public class MovieReviewController {
 
     private final IMovieReviewService movieReviewService;
+    private final IMovieRatingService movieRatingService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<MovieReviewResponse>>> findReviews(
             @PathVariable Long movieId,
             @AuthenticationPrincipal AuthenticatedUser authenticatedUser,
+            @RequestParam(defaultValue = "NEWEST") ReviewSort sort,
+            @RequestParam(required = false) Integer rating,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         Long viewerId = authenticatedUser == null ? null : authenticatedUser.userId();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(ApiResponse.success(movieReviewService.findReviews(movieId, viewerId, page, size)));
+                .body(ApiResponse.success(movieReviewService.findReviews(movieId, viewerId, sort, rating, page, size)));
+    }
+
+    @GetMapping("/summary")
+    public ResponseEntity<ApiResponse<MovieReviewSummaryResponse>> findSummary(@PathVariable Long movieId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success(movieRatingService.findReviewSummary(movieId)));
     }
 
     @GetMapping("/me")

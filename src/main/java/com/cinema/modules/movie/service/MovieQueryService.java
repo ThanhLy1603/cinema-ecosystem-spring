@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class MovieQueryService implements IMovieQueryService {
@@ -59,5 +60,17 @@ public class MovieQueryService implements IMovieQueryService {
                         + "order by movie.status desc, movie.title, movie.id",
                 new MapSqlParameterSource(),
                 MOVIE_INFO_ROW_MAPPER);
+    }
+
+    @Override
+    public Optional<String> findTrailerUrl(Long movieId) {
+        return namedParameterJdbcTemplate
+                .queryForList(
+                        "select movie.trailer_url from movies movie where movie.id = :movieId",
+                        new MapSqlParameterSource("movieId", movieId),
+                        String.class)
+                .stream()
+                .filter(trailerUrl -> trailerUrl != null && !trailerUrl.isBlank())
+                .findFirst();
     }
 }

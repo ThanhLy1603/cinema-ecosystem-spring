@@ -91,6 +91,7 @@ public class ShowtimeSeatMapService implements IShowtimeSeatMapService {
                 movieInfoResponse.slug(),
                 movieInfoResponse.title(),
                 movieInfoResponse.posterUrl(),
+                movieQueryService.findTrailerUrl(movieInfoResponse.id()).orElse(null),
                 movieInfoResponse.rated(),
                 movieInfoResponse.durationMinutes(),
                 seatLayoutResponse.cinemaId(),

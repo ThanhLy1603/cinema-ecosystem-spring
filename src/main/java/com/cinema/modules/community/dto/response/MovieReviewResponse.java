@@ -11,5 +11,6 @@ public record MovieReviewResponse(
         boolean verifiedBuyer,
         boolean ownReview,
         Instant createdAt,
-        ReviewReactionResponse reactions) {
+        ReviewReactionResponse reactions,
+        long commentCount) {
 }

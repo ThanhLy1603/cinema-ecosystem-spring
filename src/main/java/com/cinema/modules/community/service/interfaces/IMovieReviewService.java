@@ -6,14 +6,17 @@ import com.cinema.modules.community.dto.response.MovieReviewResponse;
 import com.cinema.modules.community.dto.response.RecentMovieReviewResponse;
 import com.cinema.modules.community.dto.response.ReviewReactionResponse;
 import com.cinema.modules.community.enums.ReviewReactionType;
+import com.cinema.modules.community.enums.ReviewSort;
 
 import java.util.Optional;
 
 public interface IMovieReviewService {
 
-    PageResponse<MovieReviewResponse> findReviews(Long movieId, Long viewerId, int page, int size);
+    PageResponse<MovieReviewResponse> findReviews(
+            Long movieId, Long viewerId, ReviewSort reviewSort, Integer rating, int page, int size);
 
-    PageResponse<RecentMovieReviewResponse> findRecentReviews(int page, int size);
+    PageResponse<RecentMovieReviewResponse> findRecentReviews(
+            Long movieId, Long viewerId, ReviewSort reviewSort, int page, int size);
 
     Optional<MovieReviewResponse> findOwnReview(Long movieId, Long userId);
 

@@ -46,7 +46,7 @@ class PublicSeatMapControllerTest {
         ShowtimeSeatResponse showtimeSeatResponse =
                 new ShowtimeSeatResponse(11L, "A", 1, "STANDARD", 1, new BigDecimal("100000"), SeatAvailability.HELD);
         when(showtimeSeatMapService.getSeatMap(5L)).thenReturn(new ShowtimeSeatMapResponse(
-                5L, 7L, "phim", "Phim", null, AgeRating.C13, 120, 1L, "Rạp A", 10L, "Phòng 1", ScreenType.SCREEN_2D,
+                5L, 7L, "phim", "Phim", null, null, AgeRating.C13, 120, 1L, "Rạp A", 10L, "Phòng 1", ScreenType.SCREEN_2D,
                 Instant.parse("2026-11-12T11:00:00Z"), Instant.parse("2026-11-12T13:00:00Z"),
                 Instant.parse("2026-11-10T03:00:00Z"), List.of("A"), 1, List.of(showtimeSeatResponse)));
 
